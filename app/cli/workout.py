@@ -1,10 +1,13 @@
 """workout CLI subcommands — talk to the workout tracker API."""
+
 import json
 import os
 import re
 
 import click
 import httpx
+
+from app.cli.dates import LOCAL_DATE, local_today
 
 WT_BASE = os.environ.get("WT_BASE_URL", "")
 WT_TOKEN = os.environ.get("WT_BEARER_TOKEN", "")
@@ -51,12 +54,13 @@ def _parse_set(s: str) -> dict:
         unit = (m.group(3) or "lb").lower()
         reps = float(m.group(4))
         return {"weight": weight, "weight_unit": unit, "reps": reps}
-    raise click.BadParameter(f"Cannot parse set: '{s}'. Use '135x8', '60kgx5', 'bwx12', '60s'")
+    raise click.BadParameter(
+        f"Cannot parse set: '{s}'. Use '135x8', '60kgx5', 'bwx12', '60s'"
+    )
 
 
 def _today_open_session() -> int | None:
-    import datetime
-    today = datetime.date.today().isoformat()
+    today = local_today().isoformat()
     sessions = _get("/workouts/sessions", start=today, end=today)
     open_sessions = [s for s in sessions if not s.get("ended_at")]
     return open_sessions[0]["id"] if open_sessions else None
@@ -70,23 +74,30 @@ def workout():
 
 @workout.command("start")
 @click.option("--title", default=None)
-@click.option("--date", default=None, help="Date (YYYY-MM-DD). Defaults to today.")
-def start(title, date):
+@click.option(
+    "--date",
+    "session_date",
+    type=LOCAL_DATE,
+    default=local_today,
+    show_default="today",
+    help="Date: YYYY-MM-DD, today, yesterday, or tomorrow.",
+)
+def start(title, session_date):
     """Start a new workout session."""
-    import datetime
-    body = {"date": date or datetime.date.today().isoformat()}
+    body = {"date": session_date.isoformat()}
     if title:
         body["title"] = title
     session = _post("/workouts/sessions", body)
-    click.echo(f"Session {session['id']} started — {session.get('title', session['date'])}")
+    click.echo(
+        f"Session {session['id']} started — {session.get('title', session['date'])}"
+    )
 
 
 @workout.command("today")
 @click.option("--agent", is_flag=True, help="Output raw JSON")
 def today(agent):
     """Show today's open workout session."""
-    import datetime
-    today_str = datetime.date.today().isoformat()
+    today_str = local_today().isoformat()
     data = _get("/workouts/sessions", start=today_str, end=today_str)
     if agent:
         click.echo(json.dumps(data))
@@ -101,8 +112,13 @@ def today(agent):
 
 @workout.command("add-set")
 @click.option("--exercise", required=True)
-@click.option("--session", "session_id", default=None, type=int,
-              help="Session ID. Defaults to today's open session.")
+@click.option(
+    "--session",
+    "session_id",
+    default=None,
+    type=int,
+    help="Session ID. Defaults to today's open session.",
+)
 @click.option("--weight", type=float, default=None)
 @click.option("--lb", "unit", flag_value="lb", default=True)
 @click.option("--kg", "unit", flag_value="kg")
@@ -164,10 +180,13 @@ def recent(exercise, limit, agent):
         for s in data.get("sessions", []):
             top = s.get("top_set")
             top_str = (
-                f"{top['weight']}{top.get('weight_unit','lb')} x {top['reps']}"
-                if top else "—"
+                f"{top['weight']}{top.get('weight_unit', 'lb')} x {top['reps']}"
+                if top
+                else "—"
             )
-            click.echo(f"  {s['date']} — top: {top_str} — vol: {s.get('volume', 0):.0f}")
+            click.echo(
+                f"  {s['date']} — top: {top_str} — vol: {s.get('volume', 0):.0f}"
+            )
 
 
 @workout.command("progress")

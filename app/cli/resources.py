@@ -1,11 +1,12 @@
 """CLI groups for the remaining Nutrition Tracker API resources."""
 
-from datetime import date
+from datetime import date, datetime
 from typing import Any, Callable, TextIO
 
 import click
 
 from app.cli.client import CLIContext
+from app.cli.dates import LOCAL_MOMENT, local_now
 from app.cli.nutrition import (
     ISO_DATE,
     _date_string,
@@ -527,8 +528,18 @@ def get_event(context: CLIContext, event_id: int) -> None:
 
 @events.command("add")
 @click.argument("event_type_id", type=int)
-@click.option("--date", "event_date", type=ISO_DATE, default=_today)
+@click.option(
+    "--date",
+    "event_date",
+    type=ISO_DATE,
+    help="Event date: YYYY-MM-DD, today, yesterday, or tomorrow.",
+)
 @click.option("--at")
+@click.option(
+    "--when",
+    type=LOCAL_MOMENT,
+    help="Local occurrence time, such as now, '30m ago', or 'yesterday 20:00'.",
+)
 @click.option("--value", type=float)
 @click.option("--unit")
 @click.option("--notes")
@@ -567,8 +578,9 @@ def get_event(context: CLIContext, event_id: int) -> None:
 def add_event(
     context: CLIContext,
     event_type_id: int,
-    event_date: date,
+    event_date: date | None,
     at: str | None,
+    when: datetime | None,
     value: float | None,
     unit: str | None,
     notes: str | None,
@@ -585,6 +597,17 @@ def add_event(
     mood_duration: int | None,
 ) -> None:
     """Log an event."""
+    if when is not None and (event_date is not None or at is not None):
+        raise click.UsageError("--when cannot be combined with --date or --at")
+    if when is not None:
+        event_date = when.date()
+        at = when.time().isoformat(timespec="seconds")
+    elif event_date is None:
+        current = local_now().replace(microsecond=0)
+        event_date = current.date()
+        if at is None:
+            at = current.time().isoformat(timespec="seconds")
+
     has_mood_details = bool(
         mood_label
         or mood_capture_mode is not None

@@ -7,29 +7,18 @@ from typing import Any, TextIO
 import click
 
 from app.cli.client import CLIContext
+from app.cli.dates import LOCAL_DATE, LOCAL_MOMENT, local_today
 
 MEALS = ["breakfast", "lunch", "dinner", "snack"]
 AMOUNT_METHODS = ["measured", "estimated", "unspecified"]
 POUNDS_PER_KILOGRAM = 2.2046226218
 
 
-class ISODate(click.ParamType):
-    name = "date"
-
-    def convert(self, value, param, ctx):
-        if isinstance(value, date):
-            return value
-        try:
-            return date.fromisoformat(value)
-        except (TypeError, ValueError):
-            self.fail(f"{value!r} must be a date in YYYY-MM-DD format", param, ctx)
+ISO_DATE = LOCAL_DATE
 
 
-ISO_DATE = ISODate()
-
-
-def _today() -> str:
-    return datetime.now().astimezone().date().isoformat()
+def _today() -> date:
+    return local_today()
 
 
 def _echo_json(data: Any) -> None:
@@ -79,7 +68,12 @@ def _json_object(
         if required:
             raise click.UsageError("Provide --data or --data-file")
         return None
-    raw = data if data is not None else data_file.read()
+    if data is not None:
+        raw = data
+    elif data_file is not None:
+        raw = data_file.read()
+    else:
+        raise AssertionError("JSON input validation did not select a source")
     try:
         value = json.loads(raw)
     except json.JSONDecodeError as exc:
@@ -381,7 +375,16 @@ def search_diary(context: CLIContext, query: str) -> None:
     show_default=True,
 )
 @click.option(
-    "--date", "entry_date", type=ISO_DATE, default=_today, show_default="today"
+    "--date",
+    "entry_date",
+    type=ISO_DATE,
+    help="Diary date: YYYY-MM-DD, today, yesterday, or tomorrow.",
+)
+@click.option(
+    "--when",
+    "eaten_at",
+    type=LOCAL_MOMENT,
+    help="Local occurrence time, such as now, '30m ago', or 'yesterday 20:00'.",
 )
 @click.option(
     "--amount-method",
@@ -396,21 +399,27 @@ def add_diary_entry(
     amount: float,
     unit: str,
     meal_type: str,
-    entry_date: date,
+    entry_date: date | None,
+    eaten_at: datetime | None,
     amount_method: str,
 ) -> None:
     """Log FOOD_ID with an AMOUNT and UNIT."""
-    day = _date_string(entry_date)
+    if entry_date is not None and eaten_at is not None:
+        raise click.UsageError("--date and --when cannot be combined")
+    day = _date_string(eaten_at.date() if eaten_at else entry_date or _today())
+    body: dict[str, Any] = {
+        "food_id": food_id,
+        "amount": amount,
+        "unit": unit,
+        "meal_type": meal_type,
+        "amount_method": amount_method,
+    }
+    if eaten_at is not None:
+        body["eaten_at"] = eaten_at.isoformat(timespec="seconds")
     data = context.client.request(
         "POST",
         f"/diary/{day}/entries",
-        json={
-            "food_id": food_id,
-            "amount": amount,
-            "unit": unit,
-            "meal_type": meal_type,
-            "amount_method": amount_method,
-        },
+        json=body,
     )
     if context.json_output:
         _echo_json(data)
@@ -428,6 +437,12 @@ def add_diary_entry(
 @click.option("--unit")
 @click.option("--meal", "meal_type", type=click.Choice(MEALS))
 @click.option("--amount-method", type=click.Choice(AMOUNT_METHODS))
+@click.option(
+    "--when",
+    "eaten_at",
+    type=LOCAL_MOMENT,
+    help="Correct the local occurrence time.",
+)
 @click.pass_obj
 def update_diary_entry(
     context: CLIContext,
@@ -436,6 +451,7 @@ def update_diary_entry(
     unit: str | None,
     meal_type: str | None,
     amount_method: str | None,
+    eaten_at: datetime | None,
 ) -> None:
     """Update a diary entry."""
     body = {
@@ -445,11 +461,15 @@ def update_diary_entry(
             "unit": unit,
             "meal_type": meal_type,
             "amount_method": amount_method,
+            "date": eaten_at.date().isoformat() if eaten_at else None,
+            "eaten_at": (eaten_at.isoformat(timespec="seconds") if eaten_at else None),
         }.items()
         if value is not None
     }
     if not body:
-        raise click.UsageError("Provide --amount, --unit, --meal, or --amount-method")
+        raise click.UsageError(
+            "Provide --amount, --unit, --meal, --amount-method, or --when"
+        )
     result = context.client.request(
         "PATCH",
         f"/diary/entries/{entry_id}",
@@ -620,8 +640,7 @@ def list_weight(
     if start and end:
         params = {"start": _date_string(start), "end": _date_string(end)}
     else:
-        today = datetime.now().astimezone().date()
-        params = {"date": _date_string(entry_date or today)}
+        params = {"date": _date_string(entry_date or _today())}
     data = context.client.request("GET", "/weight", params=params)
     if context.json_output:
         _echo_json(data)

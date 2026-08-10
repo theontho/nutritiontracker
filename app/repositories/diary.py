@@ -1,5 +1,16 @@
 import json
 import sqlite3
+from datetime import UTC, datetime
+
+
+def _storage_timestamp(value: datetime) -> str:
+    if value.utcoffset() is None:
+        raise ValueError("diary timestamps must include a UTC offset")
+    return (
+        value.astimezone(UTC)
+        .replace(tzinfo=None)
+        .isoformat(sep=" ", timespec="seconds")
+    )
 
 
 class DiaryRepository:
@@ -26,11 +37,14 @@ class DiaryRepository:
         grams: float,
         nutrients_total: dict,
         amount_method: str = "unspecified",
+        created_at: datetime | None = None,
     ) -> int:
         cur = self.conn.execute(
             """INSERT INTO diary_entries
-               (user_id, date, meal_type, food_id, food_snapshot, food_name, amount, unit, grams, amount_method, nutrients_total)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+               (user_id, date, meal_type, food_id, food_snapshot, food_name,
+                amount, unit, grams, amount_method, nutrients_total, created_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+                       COALESCE(?, datetime('now')))""",
             (
                 user_id,
                 date,
@@ -43,9 +57,12 @@ class DiaryRepository:
                 grams,
                 amount_method,
                 json.dumps(nutrients_total),
+                _storage_timestamp(created_at) if created_at else None,
             ),
         )
         self.conn.commit()
+        if cur.lastrowid is None:
+            raise RuntimeError("SQLite did not return a diary entry ID")
         return cur.lastrowid
 
     def get(self, entry_id: int) -> dict | None:
@@ -96,6 +113,8 @@ class DiaryRepository:
     def update(self, entry_id: int, **kwargs) -> bool:
         if not kwargs:
             return False
+        if "created_at" in kwargs:
+            kwargs["created_at"] = _storage_timestamp(kwargs["created_at"])
         for k in ("food_snapshot", "nutrients_total"):
             if k in kwargs and isinstance(kwargs[k], dict):
                 kwargs[k] = json.dumps(kwargs[k])

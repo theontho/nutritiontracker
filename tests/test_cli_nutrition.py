@@ -1,4 +1,5 @@
 import json
+from datetime import datetime, timedelta, timezone
 from unittest.mock import patch
 
 import httpx
@@ -204,6 +205,63 @@ def test_diary_add_posts_entry():
     )
 
 
+def test_relative_date_is_resolved_by_cli():
+    local_time = datetime(2026, 8, 10, 12, 30, tzinfo=timezone(timedelta(hours=-7)))
+    with (
+        patch("app.cli.dates.local_now", return_value=local_time),
+        patch(
+            "app.cli.client.APIClient.request",
+            return_value={"entry_count": 0, "total": {}},
+        ) as request,
+    ):
+        result = runner.invoke(cli, ["stats", "daily", "yesterday"])
+
+    assert result.exit_code == 0, result.output
+    request.assert_called_once_with("GET", "/stats/daily/2026-08-09")
+
+
+def test_diary_add_resolves_relative_occurrence_time():
+    local_time = datetime(2026, 8, 10, 0, 15, tzinfo=timezone(timedelta(hours=-7)))
+    entry = {
+        "food_name": "Chicken breast",
+        "amount": 100,
+        "unit": "g",
+        "nutrients_total": {},
+    }
+    with (
+        patch("app.cli.dates.local_now", return_value=local_time),
+        patch("app.cli.client.APIClient.request", return_value=entry) as request,
+    ):
+        result = runner.invoke(
+            cli,
+            [
+                "diary",
+                "add",
+                "12",
+                "100",
+                "g",
+                "--meal",
+                "dinner",
+                "--when",
+                "30m ago",
+            ],
+        )
+
+    assert result.exit_code == 0, result.output
+    request.assert_called_once_with(
+        "POST",
+        "/diary/2026-08-09/entries",
+        json={
+            "food_id": 12,
+            "amount": 100.0,
+            "unit": "g",
+            "meal_type": "dinner",
+            "amount_method": "unspecified",
+            "eaten_at": "2026-08-09T23:45:00-07:00",
+        },
+    )
+
+
 def test_diary_search_queries_food_history():
     entry = {
         "id": 4,
@@ -405,6 +463,76 @@ def test_event_add_posts_independent_mood_dimensions_and_details():
     )
 
 
+def test_event_add_defaults_atomically_to_current_local_date_and_time():
+    local_time = datetime(
+        2026,
+        8,
+        10,
+        12,
+        34,
+        56,
+        tzinfo=timezone(timedelta(hours=-7)),
+    )
+    with (
+        patch("app.cli.resources.local_now", return_value=local_time),
+        patch(
+            "app.cli.client.APIClient.request",
+            return_value={"id": 8},
+        ) as request,
+    ):
+        result = runner.invoke(cli, ["events", "add", "2"])
+
+    assert result.exit_code == 0, result.output
+    request.assert_called_once_with(
+        "POST",
+        "/events",
+        json={
+            "event_type_id": 2,
+            "date": "2026-08-10",
+            "at": "12:34:56",
+        },
+    )
+
+
+def test_event_add_resolves_relative_time_across_midnight():
+    local_time = datetime(2026, 8, 10, 0, 15, tzinfo=timezone(timedelta(hours=-7)))
+    with (
+        patch("app.cli.dates.local_now", return_value=local_time),
+        patch(
+            "app.cli.client.APIClient.request",
+            return_value={"id": 8},
+        ) as request,
+    ):
+        result = runner.invoke(cli, ["events", "add", "2", "--when", "30m ago"])
+
+    assert result.exit_code == 0, result.output
+    request.assert_called_once_with(
+        "POST",
+        "/events",
+        json={
+            "event_type_id": 2,
+            "date": "2026-08-09",
+            "at": "23:45:00",
+        },
+    )
+
+
+def test_event_add_keeps_time_unknown_for_explicit_historical_date():
+    with patch(
+        "app.cli.client.APIClient.request",
+        return_value={"id": 8},
+    ) as request:
+        result = runner.invoke(
+            cli,
+            ["events", "add", "2", "--date", "yesterday"],
+        )
+
+    assert result.exit_code == 0, result.output
+    body = request.call_args.kwargs["json"]
+    assert body["date"]
+    assert "at" not in body
+
+
 def test_event_add_rejects_mood_details_without_dimensions():
     with patch("app.cli.client.APIClient.request") as request:
         result = runner.invoke(
@@ -447,6 +575,31 @@ def test_diary_update_patches_selected_fields():
         "PATCH",
         "/diary/entries/5",
         json={"amount": 2.0, "meal_type": "dinner"},
+    )
+
+
+def test_diary_update_corrects_date_and_occurrence_time():
+    local_time = datetime(2026, 8, 10, 12, 30, tzinfo=timezone(timedelta(hours=-7)))
+    with (
+        patch("app.cli.dates.local_now", return_value=local_time),
+        patch(
+            "app.cli.client.APIClient.request",
+            return_value={"id": 5},
+        ) as request,
+    ):
+        result = runner.invoke(
+            cli,
+            ["diary", "update", "5", "--when", "2h ago"],
+        )
+
+    assert result.exit_code == 0, result.output
+    request.assert_called_once_with(
+        "PATCH",
+        "/diary/entries/5",
+        json={
+            "date": "2026-08-10",
+            "eaten_at": "2026-08-10T10:30:00-07:00",
+        },
     )
 
 

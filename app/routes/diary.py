@@ -50,6 +50,8 @@ def list_entries(request: Request, date: str):
 )
 def create_entry(request: Request, date: str, body: DiaryEntryCreate):
     """Log a food to the diary. Automatically converts the amount to grams, computes nutrient totals, and snapshots the food record."""
+    if body.eaten_at is not None and body.eaten_at.date().isoformat() != date:
+        raise HTTPException(422, "Diary date must match the local date in eaten_at")
     food_repo = _food_repo(request)
     user_id = current_user_id(request)
     food = food_repo.get(body.food_id, user_id=user_id)
@@ -79,6 +81,7 @@ def create_entry(request: Request, date: str, body: DiaryEntryCreate):
         grams=conversion.grams,
         amount_method=body.amount_method,
         nutrients_total=nutrients,
+        created_at=body.eaten_at,
     )
     return diary_repo.get(entry_id)
 
@@ -96,6 +99,10 @@ def update_entry(request: Request, entry_id: int, body: DiaryEntryUpdate):
         raise HTTPException(404, "Entry not found")
 
     updates = body.model_dump(exclude_unset=True)
+    eaten_at = updates.pop("eaten_at", None)
+    if eaten_at is not None:
+        updates.setdefault("date", eaten_at.date().isoformat())
+        updates["created_at"] = eaten_at
     if "amount" in updates or "unit" in updates:
         food = entry["food_snapshot"]
         amount = updates.get("amount", entry["amount"])

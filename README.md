@@ -262,6 +262,22 @@ The local config format is:
 {"base_url":"http://127.0.0.1:8000","token":"replace-with-a-local-token"}
 ```
 
+Date arguments accept `today`, `yesterday`, `tomorrow`, or `YYYY-MM-DD`.
+Commands that record an occurrence also accept local relative times without a
+separate clock lookup:
+
+```bash
+nutritiontracker events add 2
+nutritiontracker events add 2 --when "30m ago"
+nutritiontracker diary add 123 150 g --meal dinner --when "yesterday 20:00"
+nutritiontracker diary update 42 --when "2h ago"
+```
+
+An event with no `--date`, `--at`, or `--when` uses the current local date and
+time. `--when` also accepts `now`, a local `HH:MM[:SS]`, or an ISO date and
+time. Diary occurrence times are stored in UTC while retaining the supplied
+local date.
+
 Keep token-bearing config files at mode `0600`; the CLI refuses broader
 permissions. Override the location with `--config` or `NT_CONFIG`.
 
