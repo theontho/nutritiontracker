@@ -1,3 +1,5 @@
+import pytest
+
 from app.database import init_schema
 
 
@@ -31,6 +33,27 @@ def test_schema_records_diary_amount_method():
     conn.close()
 
     assert columns["amount_method"][4] == "'unspecified'"
+
+
+def test_schema_records_optional_diary_custom_units():
+    import sqlite3
+
+    conn = sqlite3.connect(":memory:")
+    init_schema(conn)
+    columns = {row[1]: row for row in conn.execute("PRAGMA table_info(diary_entries)")}
+
+    assert columns["custom_quantity"][3] == 0
+    assert columns["custom_unit_name"][3] == 0
+
+    with pytest.raises(sqlite3.IntegrityError):
+        conn.execute(
+            """INSERT INTO diary_entries
+               (date, meal_type, food_id, food_snapshot, food_name, amount, unit,
+                grams, custom_quantity, nutrients_total)
+               VALUES ('2026-08-16', 'lunch', 1, '{}', 'Bread', 58.5, 'g',
+                       58.5, 1.5, '{}')"""
+        )
+    conn.close()
 
 
 def test_schema_records_food_source_data_method():

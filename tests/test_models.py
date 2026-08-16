@@ -1,6 +1,6 @@
 import pytest
 
-from app.models.diary import DiaryEntryCreate
+from app.models.diary import DiaryEntryCreate, DiaryEntryUpdate
 from app.models.food import FoodCreate, NutrientsPer100
 from app.models.recipe import RecipeCreate, RecipeIngredientInput
 from app.models.weight import WeightEntryCreate
@@ -42,6 +42,36 @@ def test_diary_entry_create():
     e = DiaryEntryCreate(food_id=1, amount=1.5, unit="cup", meal_type="breakfast")
     assert e.meal_type == "breakfast"
     assert e.amount_method == "unspecified"
+
+
+def test_diary_entry_create_preserves_complete_custom_unit():
+    entry = DiaryEntryCreate(
+        food_id=1,
+        amount=58.5,
+        unit="g",
+        meal_type="breakfast",
+        custom_quantity=1.5,
+        custom_unit_name="  slices  ",
+    )
+
+    assert entry.custom_quantity == 1.5
+    assert entry.custom_unit_name == "slices"
+
+
+def test_diary_entry_create_rejects_incomplete_custom_unit():
+    with pytest.raises(ValueError, match="must be provided together"):
+        DiaryEntryCreate(
+            food_id=1,
+            amount=58.5,
+            unit="g",
+            meal_type="breakfast",
+            custom_quantity=1.5,
+        )
+
+
+def test_diary_entry_update_rejects_partial_custom_unit_change():
+    with pytest.raises(ValueError, match="must be updated together"):
+        DiaryEntryUpdate(custom_unit_name="slices")
 
 
 def test_diary_entry_rejects_invalid_meal_type():

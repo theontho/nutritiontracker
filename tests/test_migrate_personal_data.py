@@ -38,8 +38,10 @@ def test_migrates_personal_records_and_remaps_diary_foods(tmp_path):
     ):
         source.execute(
             """INSERT INTO diary_entries
-               (date, meal_type, food_id, food_snapshot, food_name, amount, unit, grams, nutrients_total)
-               VALUES ('2026-08-01', 'breakfast', ?, ?, ?, 1, 'g', 100, ?)""",
+               (date, meal_type, food_id, food_snapshot, food_name, amount, unit,
+                grams, custom_quantity, custom_unit_name, nutrients_total)
+               VALUES ('2026-08-01', 'breakfast', ?, ?, ?, 100, 'g', 100,
+                       2, 'pieces', ?)""",
             (
                 food_id,
                 json.dumps({"name": name, "calories_kcal": 100}),
@@ -80,7 +82,8 @@ def test_migrates_personal_records_and_remaps_diary_foods(tmp_path):
     target = sqlite3.connect(target_path)
     target.row_factory = sqlite3.Row
     rows = target.execute(
-        "SELECT food_id, food_name FROM diary_entries ORDER BY id"
+        """SELECT food_id, food_name, custom_quantity, custom_unit_name
+           FROM diary_entries ORDER BY id"""
     ).fetchall()
     custom_food = target.execute(
         "SELECT id FROM foods WHERE source = 'custom' AND name = 'Custom food'"
@@ -94,6 +97,8 @@ def test_migrates_personal_records_and_remaps_diary_foods(tmp_path):
 
     assert rows[0]["food_id"] == target_catalog_food
     assert rows[1]["food_id"] == custom_food["id"]
+    assert rows[0]["custom_quantity"] == 2
+    assert rows[0]["custom_unit_name"] == "pieces"
     assert journal["body"] == "Preserve me"
     assert dict(event) == {"name": "Walking", "value": 20.0, "unit": "minutes"}
 

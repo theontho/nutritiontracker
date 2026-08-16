@@ -31,6 +31,15 @@ def _number(value: float | None) -> str:
     return f"{value:,.1f}".rstrip("0").rstrip(".")
 
 
+def _diary_portion(entry: dict[str, Any]) -> str:
+    base = f"{_number(entry['amount'])} {entry['unit']}"
+    custom_quantity = entry.get("custom_quantity")
+    custom_unit_name = entry.get("custom_unit_name")
+    if custom_quantity is None or custom_unit_name is None:
+        return base
+    return f"{_number(custom_quantity)} {custom_unit_name} [{base}]"
+
+
 def _macro_summary(nutrients: dict[str, Any]) -> str:
     calories = _number(nutrients.get("calories_kcal"))
     protein = _number(nutrients.get("protein_g"))
@@ -338,7 +347,7 @@ def show_diary(context: CLIContext, entry_date: date) -> None:
     for entry in data:
         click.echo(
             f"[{entry['id']}] {entry['meal_type']}: {entry['food_name']} - "
-            f"{_number(entry['amount'])} {entry['unit']} | "
+            f"{_diary_portion(entry)} | "
             f"{_macro_summary(entry['nutrients_total'])}"
         )
 
@@ -358,7 +367,7 @@ def search_diary(context: CLIContext, query: str) -> None:
     for entry in data:
         click.echo(
             f"[{entry['id']}] {entry['date']} {entry['meal_type']}: "
-            f"{entry['food_name']} - {_number(entry['amount'])} {entry['unit']} | "
+            f"{entry['food_name']} - {_diary_portion(entry)} | "
             f"{_macro_summary(entry['nutrients_total'])}"
         )
 
@@ -392,6 +401,15 @@ def search_diary(context: CLIContext, query: str) -> None:
     default="unspecified",
     show_default=True,
 )
+@click.option(
+    "--custom-quantity",
+    type=click.FloatRange(min=0, min_open=True),
+    help="Quantity as originally described; requires --custom-unit-name.",
+)
+@click.option(
+    "--custom-unit-name",
+    help="Unit name as originally described; requires --custom-quantity.",
+)
 @click.pass_obj
 def add_diary_entry(
     context: CLIContext,
@@ -402,10 +420,16 @@ def add_diary_entry(
     entry_date: date | None,
     eaten_at: datetime | None,
     amount_method: str,
+    custom_quantity: float | None,
+    custom_unit_name: str | None,
 ) -> None:
     """Log FOOD_ID with an AMOUNT and UNIT."""
     if entry_date is not None and eaten_at is not None:
         raise click.UsageError("--date and --when cannot be combined")
+    if (custom_quantity is None) != (custom_unit_name is None):
+        raise click.UsageError(
+            "--custom-quantity and --custom-unit-name must be provided together"
+        )
     day = _date_string(eaten_at.date() if eaten_at else entry_date or _today())
     body: dict[str, Any] = {
         "food_id": food_id,
@@ -416,6 +440,9 @@ def add_diary_entry(
     }
     if eaten_at is not None:
         body["eaten_at"] = eaten_at.isoformat(timespec="seconds")
+    if custom_quantity is not None:
+        body["custom_quantity"] = custom_quantity
+        body["custom_unit_name"] = custom_unit_name
     data = context.client.request(
         "POST",
         f"/diary/{day}/entries",
@@ -426,7 +453,7 @@ def add_diary_entry(
         return
     click.echo(
         f"Logged {data['food_name']} to {meal_type} on {day}: "
-        f"{_number(data['amount'])} {data['unit']} "
+        f"{_diary_portion(data)} "
         f"({_macro_summary(data['nutrients_total'])})"
     )
 
@@ -437,6 +464,17 @@ def add_diary_entry(
 @click.option("--unit")
 @click.option("--meal", "meal_type", type=click.Choice(MEALS))
 @click.option("--amount-method", type=click.Choice(AMOUNT_METHODS))
+@click.option(
+    "--custom-quantity",
+    type=click.FloatRange(min=0, min_open=True),
+    help="Replace the originally described quantity.",
+)
+@click.option("--custom-unit-name", help="Replace the originally described unit name.")
+@click.option(
+    "--clear-custom-unit",
+    is_flag=True,
+    help="Remove the originally described quantity and unit.",
+)
 @click.option(
     "--when",
     "eaten_at",
@@ -451,10 +489,23 @@ def update_diary_entry(
     unit: str | None,
     meal_type: str | None,
     amount_method: str | None,
+    custom_quantity: float | None,
+    custom_unit_name: str | None,
+    clear_custom_unit: bool,
     eaten_at: datetime | None,
 ) -> None:
     """Update a diary entry."""
-    body = {
+    if clear_custom_unit and (
+        custom_quantity is not None or custom_unit_name is not None
+    ):
+        raise click.UsageError(
+            "--clear-custom-unit cannot be combined with custom unit values"
+        )
+    if (custom_quantity is None) != (custom_unit_name is None):
+        raise click.UsageError(
+            "--custom-quantity and --custom-unit-name must be provided together"
+        )
+    body: dict[str, Any] = {
         key: value
         for key, value in {
             "amount": amount,
@@ -466,9 +517,16 @@ def update_diary_entry(
         }.items()
         if value is not None
     }
+    if custom_quantity is not None:
+        body["custom_quantity"] = custom_quantity
+        body["custom_unit_name"] = custom_unit_name
+    elif clear_custom_unit:
+        body["custom_quantity"] = None
+        body["custom_unit_name"] = None
     if not body:
         raise click.UsageError(
-            "Provide --amount, --unit, --meal, --amount-method, or --when"
+            "Provide --amount, --unit, --meal, --amount-method, --when, "
+            "--custom-quantity with --custom-unit-name, or --clear-custom-unit"
         )
     result = context.client.request(
         "PATCH",

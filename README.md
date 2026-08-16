@@ -248,6 +248,8 @@ export NT_BEARER_TOKEN=your-token
 nutritiontracker health
 nutritiontracker foods search "chicken breast"
 nutritiontracker diary add 123 150 g --meal lunch
+nutritiontracker diary add 456 58.5 g --meal lunch \
+  --custom-quantity 1.5 --custom-unit-name slices
 nutritiontracker diary search "chicken breast"
 nutritiontracker diary show
 nutritiontracker stats daily
@@ -277,6 +279,12 @@ An event with no `--date`, `--at`, or `--when` uses the current local date and
 time. `--when` also accepts `now`, a local `HH:MM[:SS]`, or an ISO date and
 time. Diary occurrence times are stored in UTC while retaining the supplied
 local date.
+
+When a food record cannot convert a meaningful household unit, log the
+normalized base amount and preserve what was actually described with
+`--custom-quantity` and `--custom-unit-name`. Diary output shows the custom
+portion first and the base amount in brackets, for example
+`1.5 slices [58.5 g]`.
 
 Keep token-bearing config files at mode `0600`; the CLI refuses broader
 permissions. Override the location with `--config` or `NT_CONFIG`.

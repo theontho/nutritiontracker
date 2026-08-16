@@ -49,6 +49,45 @@ def test_create_diary_entry_records_measured_portion(client, db):
     assert response.json()["amount_method"] == "measured"
 
 
+def test_create_diary_entry_preserves_custom_portion(client, db):
+    fid = _seed(db)
+    response = client.post(
+        "/diary/2026-05-19/entries",
+        json={
+            "food_id": fid,
+            "amount": 58.5,
+            "unit": "g",
+            "meal_type": "breakfast",
+            "custom_quantity": 1.5,
+            "custom_unit_name": "slices",
+        },
+    )
+
+    assert response.status_code == 201
+    assert response.json()["custom_quantity"] == 1.5
+    assert response.json()["custom_unit_name"] == "slices"
+    assert response.json()["amount"] == 58.5
+    assert response.json()["unit"] == "g"
+    assert response.json()["grams"] == 58.5
+
+
+def test_create_diary_entry_rejects_incomplete_custom_portion(client, db):
+    fid = _seed(db)
+    response = client.post(
+        "/diary/2026-05-19/entries",
+        json={
+            "food_id": fid,
+            "amount": 58.5,
+            "unit": "g",
+            "meal_type": "breakfast",
+            "custom_quantity": 1.5,
+        },
+    )
+
+    assert response.status_code == 422
+    assert "must be provided together" in response.text
+
+
 def test_create_diary_entry_preserves_explicit_occurrence_time(client, db):
     fid = _seed(db)
     response = client.post(
@@ -127,6 +166,36 @@ def test_update_diary_entry_records_estimated_portion(client, db):
 
     assert updated.status_code == 200
     assert updated.json()["amount_method"] == "estimated"
+
+
+def test_update_diary_entry_sets_and_clears_custom_portion(client, db):
+    fid = _seed(db)
+    response = client.post(
+        "/diary/2026-05-19/entries",
+        json={
+            "food_id": fid,
+            "amount": 58.5,
+            "unit": "g",
+            "meal_type": "breakfast",
+        },
+    )
+    entry_id = response.json()["id"]
+
+    updated = client.patch(
+        f"/diary/entries/{entry_id}",
+        json={"custom_quantity": 1.5, "custom_unit_name": "slices"},
+    )
+    assert updated.status_code == 200
+    assert updated.json()["custom_quantity"] == 1.5
+    assert updated.json()["custom_unit_name"] == "slices"
+
+    cleared = client.patch(
+        f"/diary/entries/{entry_id}",
+        json={"custom_quantity": None, "custom_unit_name": None},
+    )
+    assert cleared.status_code == 200
+    assert cleared.json()["custom_quantity"] is None
+    assert cleared.json()["custom_unit_name"] is None
 
 
 def test_update_diary_entry_corrects_date_and_occurrence_time(client, db):

@@ -205,6 +205,50 @@ def test_diary_add_posts_entry():
     )
 
 
+def test_diary_add_posts_and_displays_custom_portion():
+    entry = {
+        "food_name": "Sourdough bread",
+        "amount": 58.5,
+        "unit": "g",
+        "custom_quantity": 1.5,
+        "custom_unit_name": "slices",
+        "nutrients_total": {},
+    }
+    with patch("app.cli.client.APIClient.request", return_value=entry) as request:
+        result = runner.invoke(
+            cli,
+            [
+                "diary",
+                "add",
+                "12",
+                "58.5",
+                "g",
+                "--date",
+                "2026-08-02",
+                "--custom-quantity",
+                "1.5",
+                "--custom-unit-name",
+                "slices",
+            ],
+        )
+
+    assert result.exit_code == 0, result.output
+    assert "1.5 slices [58.5 g]" in result.output
+    request.assert_called_once_with(
+        "POST",
+        "/diary/2026-08-02/entries",
+        json={
+            "food_id": 12,
+            "amount": 58.5,
+            "unit": "g",
+            "meal_type": "snack",
+            "amount_method": "unspecified",
+            "custom_quantity": 1.5,
+            "custom_unit_name": "slices",
+        },
+    )
+
+
 def test_relative_date_is_resolved_by_cli():
     local_time = datetime(2026, 8, 10, 12, 30, tzinfo=timezone(timedelta(hours=-7)))
     with (
@@ -270,6 +314,8 @@ def test_diary_search_queries_food_history():
         "food_name": "Chicken breast",
         "amount": 100,
         "unit": "g",
+        "custom_quantity": 4,
+        "custom_unit_name": "ounces",
         "nutrients_total": {
             "calories_kcal": 165,
             "protein_g": 31,
@@ -282,6 +328,7 @@ def test_diary_search_queries_food_history():
 
     assert result.exit_code == 0
     assert "2026-08-01 lunch: Chicken breast" in result.output
+    assert "4 ounces [100 g]" in result.output
     request.assert_called_once_with("GET", "/diary/search", params={"q": "chicken"})
 
 
@@ -575,6 +622,32 @@ def test_diary_update_patches_selected_fields():
         "PATCH",
         "/diary/entries/5",
         json={"amount": 2.0, "meal_type": "dinner"},
+    )
+
+
+def test_diary_update_patches_custom_portion():
+    with patch(
+        "app.cli.client.APIClient.request",
+        return_value={"id": 5},
+    ) as request:
+        result = runner.invoke(
+            cli,
+            [
+                "diary",
+                "update",
+                "5",
+                "--custom-quantity",
+                "1.5",
+                "--custom-unit-name",
+                "slices",
+            ],
+        )
+
+    assert result.exit_code == 0, result.output
+    request.assert_called_once_with(
+        "PATCH",
+        "/diary/entries/5",
+        json={"custom_quantity": 1.5, "custom_unit_name": "slices"},
     )
 
 

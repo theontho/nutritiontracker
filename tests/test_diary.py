@@ -62,6 +62,26 @@ def test_create_entry_records_measured_amount(diary_repo, banana_id):
     assert diary_repo.get(entry_id)["amount_method"] == "measured"
 
 
+def test_create_entry_preserves_custom_quantity_and_unit(diary_repo, banana_id):
+    entry_id = diary_repo.create(
+        user_id=1,
+        date="2026-05-19",
+        meal_type="breakfast",
+        food_id=banana_id,
+        food_snapshot={"name": "Banana"},
+        amount=118,
+        unit="g",
+        grams=118,
+        custom_quantity=1,
+        custom_unit_name="large banana",
+        nutrients_total={"calories_kcal": 105},
+    )
+
+    entry = diary_repo.get(entry_id)
+    assert entry["custom_quantity"] == 1
+    assert entry["custom_unit_name"] == "large banana"
+
+
 def test_list_by_date(diary_repo, banana_id):
     diary_repo.create(
         user_id=1,

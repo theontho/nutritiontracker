@@ -37,13 +37,16 @@ class DiaryRepository:
         grams: float,
         nutrients_total: dict,
         amount_method: str = "unspecified",
+        custom_quantity: float | None = None,
+        custom_unit_name: str | None = None,
         created_at: datetime | None = None,
     ) -> int:
         cur = self.conn.execute(
             """INSERT INTO diary_entries
                (user_id, date, meal_type, food_id, food_snapshot, food_name,
-                amount, unit, grams, amount_method, nutrients_total, created_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+                amount, unit, grams, amount_method, custom_quantity,
+                custom_unit_name, nutrients_total, created_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
                        COALESCE(?, datetime('now')))""",
             (
                 user_id,
@@ -56,6 +59,8 @@ class DiaryRepository:
                 unit,
                 grams,
                 amount_method,
+                custom_quantity,
+                custom_unit_name,
                 json.dumps(nutrients_total),
                 _storage_timestamp(created_at) if created_at else None,
             ),

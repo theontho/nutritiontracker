@@ -258,9 +258,15 @@ def init_schema(conn: sqlite3.Connection) -> None:
             grams REAL NOT NULL,
             amount_method TEXT NOT NULL DEFAULT 'unspecified'
                 CHECK(amount_method IN ('measured','estimated','unspecified')),
+            custom_quantity REAL
+                CHECK(custom_quantity IS NULL OR custom_quantity > 0),
+            custom_unit_name TEXT
+                CHECK(custom_unit_name IS NULL OR
+                    length(trim(custom_unit_name)) BETWEEN 1 AND 64),
             nutrients_total TEXT NOT NULL,
             created_at TEXT NOT NULL DEFAULT (datetime('now')),
-            updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+            updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+            CHECK((custom_quantity IS NULL) = (custom_unit_name IS NULL))
         );
 
         CREATE TABLE IF NOT EXISTS recipes (

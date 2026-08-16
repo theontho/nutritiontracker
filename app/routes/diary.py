@@ -80,6 +80,8 @@ def create_entry(request: Request, date: str, body: DiaryEntryCreate):
         unit=body.unit,
         grams=conversion.grams,
         amount_method=body.amount_method,
+        custom_quantity=body.custom_quantity,
+        custom_unit_name=body.custom_unit_name,
         nutrients_total=nutrients,
         created_at=body.eaten_at,
     )
