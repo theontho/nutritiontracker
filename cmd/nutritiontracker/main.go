@@ -9,6 +9,7 @@ import (
 
 func main() {
 	root := cli.NewClientRootCmd()
+	root.SilenceErrors = true
 	root.AddCommand(newServeCmd())
 	root.AddCommand(newImportCmd())
 	root.AddCommand(newDBCmd())
