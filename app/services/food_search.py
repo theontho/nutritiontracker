@@ -42,6 +42,19 @@ REFERENCE_SOURCES: tuple[str, ...] = tuple(
 _UNREGISTERED_TIER = max(source.tier for source in FOOD_SOURCES) + 1
 
 
+def _nutrient_counts(food: dict) -> tuple[int, int]:
+    """Return (known_nutrients, reported_positive_nutrients) in one pass."""
+    known = 0
+    reported = 0
+    for f in NUTRIENT_FIELDS:
+        val = food.get(f)
+        if val is not None:
+            known += 1
+            if val > 0:
+                reported += 1
+    return known, reported
+
+
 def _known_nutrients(food: dict) -> int:
     """How many nutrients the source actually reports (NULL means unknown)."""
     return sum(1 for f in NUTRIENT_FIELDS if food.get(f) is not None)
@@ -55,21 +68,26 @@ def _ranking_tier(food: dict) -> int:
     return min(source_tier(food.get("source")), _UNREGISTERED_TIER)
 
 
-def _quality_rank(food: dict) -> tuple[int, int, int]:
+def _quality_rank(
+    food: dict, counts: tuple[int, int] | None = None
+) -> tuple[int, int, int]:
     """Sort key for picking a winner among duplicates — lower is better.
 
     Source tier leads: a research-grade dataset beats label data even when the
     label happens to list more numbers. Nutrient counts only break ties within
     a tier.
     """
+    known, reported = counts if counts is not None else _nutrient_counts(food)
     return (
         source_tier(food.get("source")),
-        -_known_nutrients(food),
-        -_reported_nutrients(food),
+        -known,
+        -reported,
     )
 
 
-def _relevance_rank(food: dict) -> tuple[float, int, int]:
+def _relevance_rank(
+    food: dict, known: int | None = None
+) -> tuple[float, int, int]:
     """Overall sort key — text relevance adjusted by source quality.
 
     bm25 is negative and lower is better, so adding a per-tier penalty demotes
@@ -81,9 +99,11 @@ def _relevance_rank(food: dict) -> tuple[float, int, int]:
     relevance = food.get(RELEVANCE_KEY)
     if relevance is None:
         relevance = 0.0
+    if known is None:
+        known = _known_nutrients(food)
     return (
         relevance + SOURCE_TIER_WEIGHT * _ranking_tier(food),
-        -_known_nutrients(food),
+        -known,
         food.get("id") or 0,
     )
 
@@ -123,8 +143,14 @@ class FoodSearchService:
                 query, sources=sources, user_id=user_id, limit=pool
             )
             by_id = {food["id"]: food for food in candidates}
-            ranked = sorted(by_id.values(), key=_relevance_rank)
-            deduplicated = self._deduplicate(ranked)
+            counts_by_id = {
+                food_id: _nutrient_counts(food) for food_id, food in by_id.items()
+            }
+            ranked = sorted(
+                by_id.values(),
+                key=lambda food: _relevance_rank(food, counts_by_id[food["id"]][0]),
+            )
+            deduplicated = self._deduplicate(ranked, counts_by_id)
             if len(deduplicated) >= wanted or exhausted or pool >= ceiling:
                 break
             pool = min(ceiling, pool * 2)
@@ -155,10 +181,25 @@ class FoodSearchService:
             query, sources=wanted, user_id=user_id, limit=limit, offset=0
         )
 
-    def _deduplicate(self, foods: list[dict]) -> list[dict]:
+    def _deduplicate(
+        self,
+        foods: list[dict],
+        counts_by_id: dict[int, tuple[int, int]] | None = None,
+    ) -> list[dict]:
         seen_barcodes: dict[str, int] = {}
         seen_names: dict[str, int] = {}
         result: list[dict] = []
+        quality_cache: dict[int, tuple[int, int, int]] = {}
+
+        def quality(food: dict) -> tuple[int, int, int]:
+            fid = food.get("id")
+            if fid is not None and fid in quality_cache:
+                return quality_cache[fid]
+            counts = counts_by_id.get(fid) if (counts_by_id and fid is not None) else None
+            rank = _quality_rank(food, counts)
+            if fid is not None:
+                quality_cache[fid] = rank
+            return rank
 
         for food in foods:
             barcode = food.get("barcode")
@@ -172,7 +213,7 @@ class FoodSearchService:
 
             if dup_idx is not None:
                 existing = result[dup_idx]
-                if _quality_rank(food) < _quality_rank(existing):
+                if quality(food) < quality(existing):
                     result[dup_idx] = food
                 continue
 

@@ -4,6 +4,36 @@ from collections.abc import Sequence
 
 from app.models.food import NUTRIENT_FIELDS
 
+_TAG_FIELDS = (
+    "allergens_tags",
+    "dietary_tags",
+    "categories_tags",
+    "labels_tags",
+    "countries_tags",
+)
+
+_NON_NUTRIENT_FIELDS = (
+    "source_code",
+    "is_private",
+    "brand",
+    "barcode",
+    "image_url",
+    "serving_quantity",
+    "serving_unit",
+    "serving_size_text",
+    "ingredients_text",
+    *_TAG_FIELDS,
+    "nutriscore_grade",
+    "nova_group",
+    "product_quantity",
+    "product_quantity_unit",
+    "base_quantity",
+    "base_unit",
+    "density_g_per_ml",
+)
+
+_ALL_INSERT_FIELDS = (*_NON_NUTRIENT_FIELDS, *NUTRIENT_FIELDS)
+
 
 class FoodRepository:
     def __init__(self, conn: sqlite3.Connection):
@@ -37,37 +67,13 @@ class FoodRepository:
     def create(
         self, *, source: str, name: str, owner_user_id: int | None = None, **kwargs
     ) -> int:
-        other_fields = [
-            "source_code",
-            "is_private",
-            "brand",
-            "barcode",
-            "image_url",
-            "serving_quantity",
-            "serving_unit",
-            "serving_size_text",
-            "ingredients_text",
-            "allergens_tags",
-            "dietary_tags",
-            "categories_tags",
-            "labels_tags",
-            "countries_tags",
-            "nutriscore_grade",
-            "nova_group",
-            "product_quantity",
-            "product_quantity_unit",
-            "base_quantity",
-            "base_unit",
-            "density_g_per_ml",
-        ]
-        all_fields = other_fields + list(NUTRIENT_FIELDS)
         fields = ["source", "name", "owner_user_id"]
-        values = [source, name, owner_user_id]
-        for f in all_fields:
+        values: list[object] = [source, name, owner_user_id]
+        for f in _ALL_INSERT_FIELDS:
             if f in kwargs:
                 fields.append(f)
                 values.append(
-                    json.dumps(kwargs[f]) if f.endswith("_tags") else kwargs[f]
+                    json.dumps(kwargs[f]) if f in _TAG_FIELDS else kwargs[f]
                 )
         placeholders = ", ".join(["?"] * len(values))
         cols = ", ".join(fields)
@@ -81,37 +87,13 @@ class FoodRepository:
         """Same as create() but without committing — caller manages transactions for bulk imports."""
         source = kwargs.pop("source")
         name = kwargs.pop("name")
-        other_fields = [
-            "source_code",
-            "is_private",
-            "brand",
-            "barcode",
-            "image_url",
-            "serving_quantity",
-            "serving_unit",
-            "serving_size_text",
-            "ingredients_text",
-            "allergens_tags",
-            "dietary_tags",
-            "categories_tags",
-            "labels_tags",
-            "countries_tags",
-            "nutriscore_grade",
-            "nova_group",
-            "product_quantity",
-            "product_quantity_unit",
-            "base_quantity",
-            "base_unit",
-            "density_g_per_ml",
-        ]
-        all_fields = other_fields + list(NUTRIENT_FIELDS)
         fields = ["source", "name"]
-        values = [source, name]
-        for f in all_fields:
+        values: list[object] = [source, name]
+        for f in _ALL_INSERT_FIELDS:
             if f in kwargs:
                 fields.append(f)
                 values.append(
-                    json.dumps(kwargs[f]) if f.endswith("_tags") else kwargs[f]
+                    json.dumps(kwargs[f]) if f in _TAG_FIELDS else kwargs[f]
                 )
         placeholders = ", ".join(["?"] * len(values))
         cols = ", ".join(fields)
@@ -217,13 +199,7 @@ class FoodRepository:
     def update(self, food_id: int, **kwargs) -> bool:
         if not kwargs:
             return False
-        for field in (
-            "allergens_tags",
-            "dietary_tags",
-            "categories_tags",
-            "labels_tags",
-            "countries_tags",
-        ):
+        for field in _TAG_FIELDS:
             if field in kwargs and isinstance(kwargs[field], list):
                 kwargs[field] = json.dumps(kwargs[field])
         sets = ", ".join(f"{k} = ?" for k in kwargs)
@@ -257,12 +233,7 @@ class FoodRepository:
             return None
         food = dict(row)
         food["is_private"] = bool(food["is_private"])
-        for field in (
-            "allergens_tags",
-            "dietary_tags",
-            "categories_tags",
-            "labels_tags",
-            "countries_tags",
-        ):
-            food[field] = json.loads(food[field])
+        for field in _TAG_FIELDS:
+            raw = food[field]
+            food[field] = [] if raw == "[]" else json.loads(raw)
         return food
