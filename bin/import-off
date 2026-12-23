@@ -40,9 +40,9 @@ echo "Importing: $HOST_FILE"
 remote "docker run --rm \
   -v \$(dirname '$HOST_FILE'):/nutrition-data \
   -v nutritiontracker_data:/data \
-  --entrypoint python \
+  --entrypoint nutritiontracker \
   '$IMAGE' \
-  -m scripts.import_off \
+  import off \
   /nutrition-data/\$(basename '$HOST_FILE') \
-  /data/nutrition.db \
+  --db /data/nutrition.db \
   $(printf '%s ' ${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"})"

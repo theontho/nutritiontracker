@@ -1,15 +1,23 @@
-FROM python:3.12-slim
+FROM golang:1.27-bookworm AS builder
+
+WORKDIR /src
+
+COPY go.mod go.sum ./
+RUN go mod download
+
+COPY cmd/ ./cmd/
+COPY internal/ ./internal/
+
+RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/nutritiontracker ./cmd/nutritiontracker
+
+FROM debian:bookworm-slim
+
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates tzdata && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
 
-# Install dependencies first for layer caching
-COPY pyproject.toml README.md ./
-RUN pip install --no-cache-dir -e .
-
-COPY app/ ./app/
-COPY scripts/ ./scripts/
-COPY alembic/ ./alembic/
-COPY alembic.ini ./alembic.ini
+COPY --from=builder /out/nutritiontracker /usr/local/bin/nutritiontracker
+RUN ln -s /usr/local/bin/nutritiontracker /usr/local/bin/nutrition-pp-cli
 COPY entrypoint.sh ./entrypoint.sh
 RUN chmod +x entrypoint.sh
 
