@@ -120,6 +120,11 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("HEAD /{$}", s.handleIndex)
 	s.mux.HandleFunc("GET /favicon.svg", s.handleFavicon)
 	s.mux.HandleFunc("HEAD /favicon.svg", s.handleFavicon)
+	s.mux.HandleFunc("GET /docs", s.handleDocs)
+	s.mux.HandleFunc("HEAD /docs", s.handleDocs)
+	s.mux.HandleFunc("GET /redoc", s.handleRedoc)
+	s.mux.HandleFunc("HEAD /redoc", s.handleRedoc)
+	s.mux.HandleFunc("GET /openapi.json", s.handleOpenAPI)
 	s.mux.HandleFunc("GET /health", s.handleHealth)
 
 	// Foods

@@ -102,6 +102,29 @@ func TestPublicRoutesAndHealth(t *testing.T) {
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Header().Get("Content-Type"), "image/svg+xml") {
 		t.Fatalf("GET /favicon.svg failed: %d", rec.Code)
 	}
+
+	rec = doJSON(t, srv, http.MethodGet, "/docs", "", nil)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "/openapi.json") {
+		t.Fatalf("GET /docs failed: %d", rec.Code)
+	}
+
+	rec = doJSON(t, srv, http.MethodGet, "/redoc", "", nil)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "/openapi.json") {
+		t.Fatalf("GET /redoc failed: %d", rec.Code)
+	}
+
+	rec = doJSON(t, srv, http.MethodGet, "/openapi.json", "", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /openapi.json failed: %d", rec.Code)
+	}
+	var spec map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &spec); err != nil {
+		t.Fatalf("invalid openapi.json: %v", err)
+	}
+	paths, _ := spec["paths"].(map[string]any)
+	if len(paths) < 30 {
+		t.Fatalf("expected full openapi paths, got %d", len(paths))
+	}
 }
 
 func TestFoodsDiaryStatsWeightJournalRecipesKitchenActivityEvents(t *testing.T) {
