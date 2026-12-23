@@ -1,9 +1,9 @@
 steps:
   lint:
-    image: python:3.12-slim
+    image: golangci/golangci-lint:latest
     commands:
-      - pip install ruff==0.15.12
-      - ruff check app/ tests/ scripts/
+      - go vet ./...
+      - golangci-lint run ./...
     when:
       event: [push, pull_request, manual, tag]
 
@@ -15,10 +15,10 @@ steps:
       event: [push, pull_request, manual, tag]
 
   test:
-    image: python:3.12-slim
+    image: golang:1.27-bookworm
     commands:
-      - pip install -e ".[dev]"
-      - pytest tests/ --tb=short -q
+      - go test -race ./...
+      - go build -o build/nutritiontracker ./cmd/nutritiontracker
     depends_on:
       - lint
       - secret-scan
@@ -41,8 +41,6 @@ steps:
       - kamal deploy
       - kamal accessory boot cloudflared 2>/dev/null || kamal accessory reboot cloudflared
     environment:
-      # config/deploy.yml reads its target from the environment rather than
-      # carrying it, so CI supplies the same values from secrets.
       NT_DEPLOY_HOST:
         from_secret: NT_DEPLOY_HOST
       NT_DEPLOY_USER:

@@ -76,13 +76,9 @@ fi
 cd '$NT_DEPLOY_DIR'
 mkdir -p '$DATA_DIR'
 
-# 2. Virtualenv. Created only once; refreshed on every run.
-if [[ ! -x '$NT_DEPLOY_DIR/.venv/bin/python' ]]; then
-  echo 'Creating virtualenv'
-  python3 -m venv '$NT_DEPLOY_DIR/.venv'
-fi
-'$NT_DEPLOY_DIR/.venv/bin/pip' install -q --upgrade pip
-'$NT_DEPLOY_DIR/.venv/bin/pip' install -q -e .
+# 2. Build Go binary.
+mkdir -p '$NT_DEPLOY_DIR/build'
+go build -trimpath -ldflags='-s -w' -o '$NT_DEPLOY_DIR/build/nutritiontracker' ./cmd/nutritiontracker
 
 # 3. Environment file. Preserved if it already exists so the tokens are stable.
 #    The check runs under sudo because the directory is usually root-only, and
@@ -102,8 +98,8 @@ if sudo test -f '$ENV_FILE'; then
   fi
 else
   echo 'Generating $ENV_FILE with fresh bearer tokens'
-  TOKEN=\$('$NT_DEPLOY_DIR/.venv/bin/python' -c 'import secrets; print(secrets.token_urlsafe(32))')
-  LOCAL_TOKEN=\$('$NT_DEPLOY_DIR/.venv/bin/python' -c 'import secrets; print(secrets.token_urlsafe(32))')
+  TOKEN=\$(openssl rand -base64 32 | tr '+/' '-_' | tr -d '=')
+  LOCAL_TOKEN=\$(openssl rand -base64 32 | tr '+/' '-_' | tr -d '=')
   printf 'NT_DB_PATH=%s\nNT_BEARER_TOKEN=%s\nNT_LOCAL_BEARER_TOKEN=%s\nNT_MULTI_USER_ENABLED=%s\n' \
     '$NT_DEPLOY_DB' \"\$TOKEN\" \"\$LOCAL_TOKEN\" '${NT_MULTI_USER_ENABLED:-true}' \
     | sudo tee '$ENV_FILE' >/dev/null
@@ -112,7 +108,7 @@ fi
 LOCAL_TOKEN_COUNT=\$(sudo grep -Ec '^NT_LOCAL_BEARER_TOKEN=.+' '$ENV_FILE' || true)
 if [[ \"\$LOCAL_TOKEN_COUNT\" -eq 0 ]]; then
   echo 'Adding a loopback-only bearer token to $ENV_FILE'
-  LOCAL_TOKEN=\$('$NT_DEPLOY_DIR/.venv/bin/python' -c 'import secrets; print(secrets.token_urlsafe(32))')
+  LOCAL_TOKEN=\$(openssl rand -base64 32 | tr '+/' '-_' | tr -d '=')
   printf '\nNT_LOCAL_BEARER_TOKEN=%s\n' \"\$LOCAL_TOKEN\" | sudo tee -a '$ENV_FILE' >/dev/null
 elif [[ \"\$LOCAL_TOKEN_COUNT\" -ne 1 ]]; then
   echo 'ERROR: $ENV_FILE declares NT_LOCAL_BEARER_TOKEN more than once.' >&2
@@ -146,8 +142,7 @@ if [[ '$LOCAL_CLI_CONFIG' != '' ]]; then
   echo \"Installed private local CLI config at \$CLI_CONFIG\"
 fi
 
-# 5. Schema.
-NT_DB_PATH='$NT_DEPLOY_DB' '$NT_DEPLOY_DIR/.venv/bin/alembic' upgrade head
+# 5. Schema is initialized automatically on startup by nutritiontracker serve.
 
 # 6. Unit.
 sudo install -o root -g root -m 644 /tmp/$NT_DEPLOY_SERVICE.service \
