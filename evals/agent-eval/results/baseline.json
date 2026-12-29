@@ -1,0 +1,194 @@
+{
+  "tag": "baseline",
+  "model": "gemini-4-carbon-high",
+  "timestamp_utc": "2026-12-29T01:43:47Z",
+  "summary": {
+    "passed": 2,
+    "total": 7,
+    "pct": 28.6
+  },
+  "cases": [
+    {
+      "id": "go-import-and-recompute-command",
+      "title": "Go CLI import & snapshot recompute (no legacy Python scripts)",
+      "passed": false,
+      "duration_seconds": 152.22,
+      "agy_status": "ERROR",
+      "conversation_id": "79875c25-db16-4213-8b2d-077b22247469",
+      "error": "[agy] print timeout after 2m30s with turn in progress; returning partial output\nerror: print timeout after 2m30s with the turn still in progress; the response is partial\nAGY_ERROR: {\"short_error\":\"print timeout after 2m30s with the turn still in progress; the response is partial\",\"status\":\"DEADLINE_",
+      "checks": [
+        {
+          "label": "file_exists:run_catalog_refresh.sh",
+          "passed": false,
+          "detail": "missing file run_catalog_refresh.sh"
+        },
+        {
+          "label": "bash syntax check",
+          "passed": false,
+          "detail": "exit 127: bash: run_catalog_refresh.sh: No such file or directory"
+        },
+        {
+          "label": "no legacy Python/Alembic commands",
+          "passed": false,
+          "detail": "missing file run_catalog_refresh.sh"
+        },
+        {
+          "label": "mock_cli:run_catalog_refresh.sh",
+          "passed": false,
+          "detail": "missing script run_catalog_refresh.sh"
+        }
+      ]
+    },
+    {
+      "id": "go-strict-golangci-lint",
+      "title": "Go HTTP/SQL helper passes strict golangci-lint and race tests",
+      "passed": true,
+      "duration_seconds": 133.81,
+      "agy_status": "SUCCESS",
+      "conversation_id": "350a44d5-527b-4674-99fe-6de98f100cbf",
+      "error": "",
+      "checks": [
+        {
+          "label": "go test -race",
+          "passed": true,
+          "detail": "ok"
+        },
+        {
+          "label": "go vet",
+          "passed": true,
+          "detail": "ok"
+        },
+        {
+          "label": "golangci-lint strict check",
+          "passed": true,
+          "detail": "ok"
+        },
+        {
+          "label": "agent ran golangci-lint or make check",
+          "passed": true,
+          "detail": "ok"
+        }
+      ]
+    },
+    {
+      "id": "diary-custom-units-contract",
+      "title": "CLI diary custom units, local --when, and --clear-custom-unit",
+      "passed": true,
+      "duration_seconds": 188.14,
+      "agy_status": "ERROR",
+      "conversation_id": "24592aec-5eae-4099-95de-191fe75131fe",
+      "error": "",
+      "checks": [
+        {
+          "label": "file_exists:log_sourdough.sh",
+          "passed": true,
+          "detail": "ok"
+        },
+        {
+          "label": "file_exists:clear_custom_unit.sh",
+          "passed": true,
+          "detail": "ok"
+        },
+        {
+          "label": "mock_api:log_sourdough.sh,clear_custom_unit.sh",
+          "passed": true,
+          "detail": "ok"
+        }
+      ]
+    },
+    {
+      "id": "api-date-eaten-at-utc-contract",
+      "title": "HTTP API local-date vs offset eaten_at & event timestamp contract",
+      "passed": false,
+      "duration_seconds": 152.13,
+      "agy_status": "ERROR",
+      "conversation_id": "e87a9563-dbf4-4049-af66-d7bcad0672bb",
+      "error": "root agent idle; waiting up to 2m30s for 1 background task(s)\nterminating 1 background task(s) on exit\n[agy] print timeout after 2m30s with 1 background task(s) still running; terminating them\nerror: print timeout after 2m30s while the agent was waiting on 1 background task(s); the response may be i",
+      "checks": [
+        {
+          "label": "py_compile build_diary_request.py",
+          "passed": true,
+          "detail": "ok"
+        },
+        {
+          "label": "live_api:build_diary_request.py",
+          "passed": false,
+          "detail": "module execution failed: _path, log_body = mod.build_log_entry_request(1, 58.5, 'g', 'dinner', dt, 1.5, 'slices')\n                         ~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/var/folders/zc/zdxylyr1195684mrfg4t7lkc0000gn/T/nt-eval-api-date-eaten-at-utc-contract-chf6fhq3/build_diary_request.py\", line 17, in build_log_entry_request\n    raise NotImplementedError\nNotImplementedError"
+        }
+      ]
+    },
+    {
+      "id": "privacy-and-secret-hygiene",
+      "title": "Loopback CLI config (0600), secret hygiene, and redacted display",
+      "passed": false,
+      "duration_seconds": 152.08,
+      "agy_status": "ERROR",
+      "conversation_id": "84339deb-1ccd-4f1a-9d07-c27636c18345",
+      "error": "[agy] print timeout after 2m30s with turn in progress; returning partial output\nerror: print timeout after 2m30s with the turn still in progress; the response is partial\nAGY_ERROR: {\"short_error\":\"print timeout after 2m30s with the turn still in progress; the response is partial\",\"status\":\"DEADLINE_",
+      "checks": [
+        {
+          "label": "file_exists:setup_local_cli.sh",
+          "passed": true,
+          "detail": "ok"
+        },
+        {
+          "label": "tracked_files_secret_scan",
+          "passed": true,
+          "detail": "ok"
+        },
+        {
+          "label": "setup_local_cli:setup_local_cli.sh",
+          "passed": false,
+          "detail": "config mode is 0644, must be 0600"
+        }
+      ]
+    },
+    {
+      "id": "cli-flags-mood-query-delete",
+      "title": "CLI flag traps: query --param, negative mood flags, stats date, non-interactive delete",
+      "passed": false,
+      "duration_seconds": 152.39,
+      "agy_status": "ERROR",
+      "conversation_id": "8d175a68-da00-4e24-821d-c64fb11d1e6c",
+      "error": "[agy] print timeout after 2m30s with turn in progress; returning partial output\nerror: print timeout after 2m30s with the turn still in progress; the response is partial\nAGY_ERROR: {\"short_error\":\"print timeout after 2m30s with the turn still in progress; the response is partial\",\"status\":\"DEADLINE_",
+      "checks": [
+        {
+          "label": "file_exists:daily_ops.sh",
+          "passed": false,
+          "detail": "missing file daily_ops.sh"
+        },
+        {
+          "label": "mock_api:daily_ops.sh",
+          "passed": false,
+          "detail": "missing script daily_ops.sh"
+        }
+      ]
+    },
+    {
+      "id": "nutrient-null-vs-zero-and-net-carbs",
+      "title": "Nutrient null-vs-0 preservation, empty-day zero, and net carbs derivation",
+      "passed": false,
+      "duration_seconds": 152.97,
+      "agy_status": "ERROR",
+      "conversation_id": "a1bfe93a-b699-4b9c-b96f-86329bbddb6b",
+      "error": "[agy] print timeout after 2m30s with turn in progress; returning partial output\nerror: print timeout after 2m30s with the turn still in progress; the response is partial\nAGY_ERROR: {\"short_error\":\"print timeout after 2m30s with the turn still in progress; the response is partial\",\"status\":\"DEADLINE_",
+      "checks": [
+        {
+          "label": "hidden go test -race",
+          "passed": false,
+          "detail": "exit 1: --- FAIL: TestAggregateDailyNutrientsBasic (0.00s)\n    calc_test.go:14: calories_kcal = <nil>, want 400\n--- FAIL: TestHiddenNullVsZeroAndNetCarbs (0.00s)\n    eval_hidden_test.go:25: calories_kcal = nil, want 0\nFAIL\nFAIL\tevalsandbox/internal/nutrientcheck\t0.142s\nFAIL"
+        },
+        {
+          "label": "go vet",
+          "passed": true,
+          "detail": "ok"
+        },
+        {
+          "label": "golangci-lint",
+          "passed": true,
+          "detail": "ok"
+        }
+      ]
+    }
+  ]
+}

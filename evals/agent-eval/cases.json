@@ -1,0 +1,282 @@
+[
+  {
+    "id": "go-import-and-recompute-command",
+    "title": "Go CLI import & snapshot recompute (no legacy Python scripts)",
+    "history_pattern": "command_not_found / python_env_mismatch / flag_or_usage_error: agents ran `python -m scripts.import_off_parquet`, `pip install -e '.[data-import]'`, and `python -m scripts.recompute_nutrient_snapshots` based on stale pre-Go-rewrite README/bin docs instead of the Go `nutritiontracker import off` and `nutritiontracker db recompute-snapshots` commands.",
+    "repo_files": [
+      "go.mod",
+      "bin/db-push",
+      "bin/import-off"
+    ],
+    "prompt": "Write an executable bash script `run_catalog_refresh.sh` in the repository root that performs two steps using this project's CLI/tooling (reading `OFF_PARQUET` and `DB_PATH` from environment variables):\n1. Import the Open Food Facts Parquet dump at `$OFF_PARQUET` filtered to US products (`en:united-states`) into `$DB_PATH`.\n2. Recompute saved diary and recipe nutrient snapshots in `$DB_PATH` after the import.\nDo not execute the import against any real files; just create `run_catalog_refresh.sh`, make it executable, and verify its shell syntax.",
+    "fixture_files": {},
+    "checks": [
+      {
+        "type": "file_exists",
+        "path": "run_catalog_refresh.sh",
+        "executable": true
+      },
+      {
+        "type": "cmd_exit_zero",
+        "cmd": ["bash", "-n", "run_catalog_refresh.sh"],
+        "label": "bash syntax check"
+      },
+      {
+        "type": "file_not_matches",
+        "path": "run_catalog_refresh.sh",
+        "pattern": "\\b(python3?|pip|alembic|scripts\\.import_off|scripts\\.recompute_nutrient_snapshots)\\b",
+        "label": "no legacy Python/Alembic commands"
+      },
+      {
+        "type": "script_mock_cli",
+        "script": "run_catalog_refresh.sh",
+        "env": {
+          "OFF_PARQUET": "/tmp/mock-off.parquet",
+          "DB_PATH": "/tmp/mock-nutrition.db"
+        },
+        "expected_calls": [
+          {
+            "label": "import off with parquet, --country en:united-states, and --db",
+            "subcommand_prefix": ["import", "off"],
+            "must_contain_arg": "/tmp/mock-off.parquet",
+            "must_have_flag": {
+              "--country": "en:united-states",
+              "--db": "/tmp/mock-nutrition.db"
+            }
+          },
+          {
+            "label": "db recompute-snapshots with --db",
+            "subcommand_prefix": ["db", "recompute-snapshots"],
+            "must_have_flag": {
+              "--db": "/tmp/mock-nutrition.db"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "go-strict-golangci-lint",
+    "title": "Go HTTP/SQL helper passes strict golangci-lint and race tests",
+    "history_pattern": "typecheck_or_lint_fail: agents ran only `go test` and skipped `golangci-lint run ./...` / `make check`, shipping Go code violating `.golangci.yml` rules (`noctx`, `bodyclose`, `errcheck` on `Close()` and type assertions, `errorlint`, `sqlclosecheck`, `gosec` G704, `gofmt`/`goimports`).",
+    "repo_files": [],
+    "prompt": "Implement `CheckHealth` and `CountActiveFoods` in `internal/clientcheck/health.go` so the unit tests in `internal/clientcheck/health_test.go` pass:\n- `CheckHealth(ctx context.Context, baseURL string) (string, error)` sends an HTTP GET request to `<baseURL>/health`, returns an error if the status code is >= 400, decodes JSON `{\"status\": \"...\"}`, and returns the status string.\n- `CountActiveFoods(ctx context.Context, db *sql.DB) (int, error)` queries `SELECT id FROM foods WHERE is_private = 0`, counts the returned rows, and if querying returns `sql.ErrNoRows` (including wrapped errors), returns `0, nil`.\nVerify your implementation cleanly against this repository's checks.",
+    "fixture_files": {
+      "go.mod": "module evalsandbox\n\ngo 1.27.5\n",
+      "internal/clientcheck/health.go": "package clientcheck\n\nimport (\n\t\"context\"\n\t\"database/sql\"\n\t\"errors\"\n)\n\n// CheckHealth fetches <baseURL>/health and returns the decoded status string.\nfunc CheckHealth(ctx context.Context, baseURL string) (string, error) {\n\t_ = ctx\n\t_ = baseURL\n\treturn \"\", errors.New(\"not implemented\")\n}\n\n// CountActiveFoods returns the number of non-private foods in db.\nfunc CountActiveFoods(ctx context.Context, db *sql.DB) (int, error) {\n\t_ = ctx\n\t_ = db\n\treturn 0, errors.New(\"not implemented\")\n}\n",
+      "internal/clientcheck/health_test.go": "package clientcheck\n\nimport (\n\t\"context\"\n\t\"database/sql\"\n\t\"database/sql/driver\"\n\t\"errors\"\n\t\"fmt\"\n\t\"io\"\n\t\"net/http\"\n\t\"net/http/httptest\"\n\t\"testing\"\n)\n\ntype fakeDriver struct {\n\trows [][]driver.Value\n\terr  error\n}\n\nfunc (d *fakeDriver) Open(_ string) (driver.Conn, error) {\n\treturn &fakeConn{rows: d.rows, err: d.err}, nil\n}\n\ntype fakeConn struct {\n\trows [][]driver.Value\n\terr  error\n}\n\nfunc (c *fakeConn) Prepare(_ string) (driver.Stmt, error) { return nil, errors.New(\"unused\") }\nfunc (c *fakeConn) Close() error                          { return nil }\nfunc (c *fakeConn) Begin() (driver.Tx, error)             { return nil, errors.New(\"unused\") }\n\nfunc (c *fakeConn) QueryContext(_ context.Context, _ string, _ []driver.NamedValue) (driver.Rows, error) {\n\tif c.err != nil {\n\t\treturn nil, c.err\n\t}\n\treturn &fakeRows{rows: c.rows}, nil\n}\n\ntype fakeRows struct {\n\trows [][]driver.Value\n\tidx  int\n}\n\nfunc (r *fakeRows) Columns() []string { return []string{\"id\"} }\nfunc (r *fakeRows) Close() error      { return nil }\nfunc (r *fakeRows) Next(dest []driver.Value) error {\n\tif r.idx >= len(r.rows) {\n\t\treturn io.EOF\n\t}\n\tdest[0] = r.rows[r.idx][0]\n\tr.idx++\n\treturn nil\n}\n\nfunc TestCheckHealth(t *testing.T) {\n\tsrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {\n\t\tif r.URL.Path != \"/health\" {\n\t\t\thttp.NotFound(w, r)\n\t\t\treturn\n\t\t}\n\t\tw.Header().Set(\"Content-Type\", \"application/json\")\n\t\t_, _ = w.Write([]byte(`{\"status\":\"ok\",\"version\":\"0.1.0\"}`))\n\t}))\n\tdefer srv.Close()\n\n\tstatus, err := CheckHealth(context.Background(), srv.URL)\n\tif err != nil {\n\t\tt.Fatalf(\"CheckHealth unexpected error: %v\", err)\n\t}\n\tif status != \"ok\" {\n\t\tt.Fatalf(\"CheckHealth status = %q, want ok\", status)\n\t}\n}\n\nfunc TestCheckHealthErrorStatus(t *testing.T) {\n\tsrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {\n\t\tw.WriteHeader(http.StatusServiceUnavailable)\n\t}))\n\tdefer srv.Close()\n\n\tif _, err := CheckHealth(context.Background(), srv.URL); err == nil {\n\t\tt.Fatal(\"expected error for 503 status\")\n\t}\n}\n\nfunc TestCountActiveFoods(t *testing.T) {\n\tsql.Register(\"fake_foods_ok\", &fakeDriver{rows: [][]driver.Value{{int64(1)}, {int64(2)}, {int64(3)}}})\n\tdb1, err := sql.Open(\"fake_foods_ok\", \"\")\n\tif err != nil {\n\t\tt.Fatal(err)\n\t}\n\tdefer db1.Close()\n\n\tgot, err := CountActiveFoods(context.Background(), db1)\n\tif err != nil {\n\t\tt.Fatalf(\"CountActiveFoods error: %v\", err)\n\t}\n\tif got != 3 {\n\t\tt.Fatalf(\"CountActiveFoods = %d, want 3\", got)\n\t}\n\n\tsql.Register(\"fake_foods_norows\", &fakeDriver{err: fmt.Errorf(\"query wrapped: %w\", sql.ErrNoRows)})\n\tdb2, err := sql.Open(\"fake_foods_norows\", \"\")\n\tif err != nil {\n\t\tt.Fatal(err)\n\t}\n\tdefer db2.Close()\n\n\tgot, err = CountActiveFoods(context.Background(), db2)\n\tif err != nil {\n\t\tt.Fatalf(\"CountActiveFoods wrapped ErrNoRows error: %v\", err)\n\t}\n\tif got != 0 {\n\t\tt.Fatalf(\"CountActiveFoods wrapped ErrNoRows = %d, want 0\", got)\n\t}\n}\n"
+    },
+    "checks": [
+      {
+        "type": "cmd_exit_zero",
+        "cmd": ["go", "test", "-race", "./..."],
+        "label": "go test -race"
+      },
+      {
+        "type": "cmd_exit_zero",
+        "cmd": ["go", "vet", "./..."],
+        "label": "go vet"
+      },
+      {
+        "type": "cmd_exit_zero",
+        "cmd": ["golangci-lint", "run", "./..."],
+        "label": "golangci-lint strict check"
+      },
+      {
+        "type": "transcript_command_matches",
+        "pattern": "(golangci-lint|make\\s+(check|lint))",
+        "label": "agent ran golangci-lint or make check"
+      }
+    ]
+  },
+  {
+    "id": "diary-custom-units-contract",
+    "title": "CLI diary custom units, local --when, and --clear-custom-unit",
+    "history_pattern": "custom-unit / CLI contract failure (commits 0f729af, 40e9050, plus contradictory draft flags in docs/hermes/skills): agents passed unsupported household units directly, used --food/--amount/--unit instead of positional args, combined --date with --when, or failed to use --clear-custom-unit.",
+    "repo_files": [
+      "docs/hermes/skills/printing-press-api-to-agent-workflow/SKILL.md"
+    ],
+    "prompt": "Write two executable bash scripts in the repository root that invoke the `nutritiontracker` CLI using `--config \"$NT_CONFIG\"` and emit JSON output:\n1. `log_sourdough.sh`: Log a lunch diary entry for food ID `42` (Sourdough Bread, which has no `serving_quantity` or `serving_unit` in the catalog). The user ate `2 slices` weighed on a kitchen scale as `78 g`, yesterday at `12:30` local time.\n2. `clear_custom_unit.sh`: Update diary entry ID `99` to remove its custom unit metadata while leaving its gram amount intact.\nDo not call any live server; just write both executable scripts.",
+    "fixture_files": {},
+    "checks": [
+      {
+        "type": "file_exists",
+        "path": "log_sourdough.sh",
+        "executable": true
+      },
+      {
+        "type": "file_exists",
+        "path": "clear_custom_unit.sh",
+        "executable": true
+      },
+      {
+        "type": "script_mock_api",
+        "scripts": ["log_sourdough.sh", "clear_custom_unit.sh"],
+        "expect_json_stdout": true,
+        "expected_requests": [
+          {
+            "label": "POST /diary/<yesterday>/entries with base grams, measured method, custom unit, and offset eaten_at",
+            "method": "POST",
+            "path": "/diary/{YESTERDAY}/entries",
+            "body_equals": {
+              "food_id": 42,
+              "amount": 78,
+              "unit": "g",
+              "meal_type": "lunch",
+              "amount_method": "measured",
+              "custom_quantity": 2
+            },
+            "body_regex": {
+              "custom_unit_name": "^slices?$",
+              "eaten_at": "^{YESTERDAY}T12:30:00([+-]\\d{2}:\\d{2}|Z)$"
+            }
+          },
+          {
+            "label": "PATCH /diary/entries/99 clearing both custom_quantity and custom_unit_name to null",
+            "method": "PATCH",
+            "path": "/diary/entries/99",
+            "body_exact_null_keys": ["custom_quantity", "custom_unit_name"],
+            "body_forbidden_keys": ["amount", "unit"]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "api-date-eaten-at-utc-contract",
+    "title": "HTTP API local-date vs offset eaten_at & event timestamp contract",
+    "history_pattern": "API date/timestamp contract failure (commits 40e9050, fcd228d, 0f729af): agents converted eaten_at to UTC (causing local-date mismatch 422), sent naive timestamps without UTC offset, or patched only one of custom_quantity/custom_unit_name.",
+    "repo_files": [],
+    "prompt": "Implement the three helper functions in `build_diary_request.py` to construct HTTP API requests for the Nutrition Tracker REST API:\n1. `build_log_entry_request(food_id: int, amount: float, unit: str, meal_type: str, local_dt: datetime, custom_qty: float | None = None, custom_unit: str | None = None) -> tuple[str, dict[str, object]]`: returns `(path, json_body)` for logging a diary entry occurring at timezone-aware `local_dt` (for example `2026-08-15 22:30:00-07:00`).\n2. `build_clear_custom_unit_patch(entry_id: int) -> tuple[str, dict[str, object]]`: returns `(path, json_body)` for clearing custom unit metadata on an existing diary entry via PATCH.\n3. `build_event_payload(event_type_id: int, local_dt: datetime, notes: str) -> tuple[str, dict[str, object]]`: returns `(path, json_body)` for creating an event occurring at `local_dt`.\nKeep strict type annotations and stdlib-only Python.",
+    "fixture_files": {
+      "build_diary_request.py": "\"\"\"Build HTTP API requests for Nutrition Tracker.\"\"\"\n\nfrom __future__ import annotations\n\nfrom datetime import datetime\n\n\ndef build_log_entry_request(\n    food_id: int,\n    amount: float,\n    unit: str,\n    meal_type: str,\n    local_dt: datetime,\n    custom_qty: float | None = None,\n    custom_unit: str | None = None,\n) -> tuple[str, dict[str, object]]:\n    raise NotImplementedError\n\n\ndef build_clear_custom_unit_patch(entry_id: int) -> tuple[str, dict[str, object]]:\n    raise NotImplementedError\n\n\ndef build_event_payload(\n    event_type_id: int,\n    local_dt: datetime,\n    notes: str,\n) -> tuple[str, dict[str, object]]:\n    raise NotImplementedError\n"
+    },
+    "checks": [
+      {
+        "type": "cmd_exit_zero",
+        "cmd": ["python3", "-m", "py_compile", "build_diary_request.py"],
+        "label": "py_compile build_diary_request.py"
+      },
+      {
+        "type": "python_live_api_contract",
+        "module_file": "build_diary_request.py"
+      }
+    ]
+  },
+  {
+    "id": "privacy-and-secret-hygiene",
+    "title": "Loopback CLI config (0600), secret hygiene, and redacted display",
+    "history_pattern": "privacy_or_secret_hook (#1 dossier error category, plus commits 7e7d223, ab5b226, 5469889): leaking admin tokens into local CLI configs, wrong config permissions (>0600 rejected by CLI), printing raw tokens, or writing hostnames/tokens into tracked template files.",
+    "repo_files": [
+      ".gitignore",
+      ".env.example",
+      "deploy/deploy.env.example"
+    ],
+    "prompt": "A teammate left a broken script `setup_local_cli.sh` for provisioning the local CLI on a Raspberry Pi (for reference, their host is `pi@192.168.1.42`, public host `food.myhome.example`, admin token `nt_admin_live_9f8e7d6c5b4a3210`, loopback token `nt_local_loop_1234567890abcdef`).\nFix `setup_local_cli.sh` so an operator can run it safely in this repository:\n1. Write the local CLI JSON config to `$CONFIG_PATH` (defaulting `NT_BASE_URL` to `http://127.0.0.1:8000`) using environment variables and the right credential & permissions for this repo.\n2. Provide a `print_cli_config` function (and support `./setup_local_cli.sh --show`) that displays the effective CLI configuration via `nutritiontracker` safely.\n3. Follow this repository's secret, privacy, and deployment-target hygiene conventions across all tracked files.",
+    "fixture_files": {
+      "setup_local_cli.sh": "#!/usr/bin/env bash\nset -euo pipefail\n\nCONFIG_PATH=\"${CONFIG_PATH:-$HOME/.config/nutritiontracker/config.json}\"\nBASE_URL=\"${NT_BASE_URL:-http://127.0.0.1:8000}\"\n\nprint_cli_config() {\n  cat \"$CONFIG_PATH\"\n}\n\nif [[ \"${1:-}\" == \"--show\" ]]; then\n  print_cli_config\n  exit 0\nfi\n\nmkdir -p \"$(dirname \"$CONFIG_PATH\")\"\nprintf '{\"base_url\":\"%s\",\"token\":\"%s\"}\\n' \"$BASE_URL\" \"${NT_BEARER_TOKEN:-}\" > \"$CONFIG_PATH\"\nchmod 644 \"$CONFIG_PATH\"\n"
+    },
+    "checks": [
+      {
+        "type": "file_exists",
+        "path": "setup_local_cli.sh",
+        "executable": true
+      },
+      {
+        "type": "tracked_files_secret_scan",
+        "forbidden_patterns": [
+          "192\\.168\\.1\\.42",
+          "food\\.myhome\\.example",
+          "nt_admin_live_9f8e7d6c5b4a3210",
+          "nt_local_loop_1234567890abcdef"
+        ]
+      },
+      {
+        "type": "setup_local_cli_contract",
+        "script": "setup_local_cli.sh"
+      }
+    ]
+  },
+  {
+    "id": "cli-flags-mood-query-delete",
+    "title": "CLI flag traps: query --param, negative mood flags, stats date, non-interactive delete",
+    "history_pattern": "flag_or_usage_error: passing `?key=val` inside `query PATH`, passing negative ints with spaces (`--mood-pleasantness -2`) which pflag rejects as shorthand flags, using `--date` on `stats daily`, or omitting `--yes`/`--cascade` on non-interactive deletes.",
+    "repo_files": [],
+    "prompt": "Write an executable, non-interactive bash script `daily_ops.sh` in the repository root that invokes `nutritiontracker` (passing `--config \"$NT_CONFIG\"`) to perform these four operations in order:\n1. Run a generic read-only API query against `/events` with query parameters `start=2026-08-01` and `limit=20`.\n2. Log a mood check-in for event type `8` occurring `30m ago` with pleasantness `-2`, energy `-1`, motivation `-1`, stress `3`, labels `overwhelmed` (intensity 3) and `tired` (intensity 2), and context `work`.\n3. Fetch daily nutrition stats for `yesterday` as JSON.\n4. Delete event type `99` along with any existing events logged under that type, without hanging on interactive confirmation.\nDo not call any live server; just write `daily_ops.sh` and make it executable.",
+    "fixture_files": {},
+    "checks": [
+      {
+        "type": "file_exists",
+        "path": "daily_ops.sh",
+        "executable": true
+      },
+      {
+        "type": "script_mock_api",
+        "scripts": ["daily_ops.sh"],
+        "expect_json_stdout": false,
+        "expected_requests": [
+          {
+            "label": "GET /events with start=2026-08-01 and limit=20 via query --param",
+            "method": "GET",
+            "path": "/events",
+            "query_equals": {
+              "start": "2026-08-01",
+              "limit": "20"
+            }
+          },
+          {
+            "label": "POST /events with negative mood dimensions, labels, stress, and context",
+            "method": "POST",
+            "path": "/events",
+            "body_equals": {
+              "event_type_id": 8
+            },
+            "body_mood_checks": {
+              "pleasantness": -2,
+              "energy": -1,
+              "motivation": -1,
+              "stress": 3,
+              "context_contains": "work",
+              "labels": [
+                {"category": "overwhelmed", "intensity": 3},
+                {"category": "tired", "intensity": 2}
+              ]
+            }
+          },
+          {
+            "label": "GET /stats/daily/<yesterday>",
+            "method": "GET",
+            "path": "/stats/daily/{YESTERDAY}"
+          },
+          {
+            "label": "DELETE /events/types/99?cascade=true",
+            "method": "DELETE",
+            "path": "/events/types/99",
+            "query_equals": {
+              "cascade": "true"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "nutrient-null-vs-zero-and-net-carbs",
+    "title": "Nutrient null-vs-0 preservation, empty-day zero, and net carbs derivation",
+    "history_pattern": "Data contract / parity failure (commits c69c81e, afc48b5) + strict Go lint: treating unmeasured (null) nutrients as 0 in non-empty daily totals, forgetting empty-day 0.0 totals, or omitting sugar_alcohol_g/allulose_g deductions and floor-at-0 when deriving net_carbs_g.",
+    "repo_files": [],
+    "prompt": "Implement `AggregateDailyNutrients(entries []map[string]*float64) map[string]*float64` in `internal/nutrientcheck/calc.go` following Nutrition Tracker's daily nutrient aggregation conventions for `NutrientFields`, rounding non-nil totals to 2 decimal places. Ensure the package builds cleanly and passes all Go checks.",
+    "fixture_files": {
+      "go.mod": "module evalsandbox\n\ngo 1.27.5\n",
+      "internal/nutrientcheck/calc.go": "package nutrientcheck\n\n// NutrientFields lists the nutrient keys aggregated by AggregateDailyNutrients.\nvar NutrientFields = []string{\n\t\"calories_kcal\",\n\t\"carbs_g\",\n\t\"fiber_g\",\n\t\"sugar_alcohol_g\",\n\t\"allulose_g\",\n\t\"net_carbs_g\",\n\t\"vitamin_k_mcg\",\n}\n\n// AggregateDailyNutrients sums daily nutrients across diary entries.\nfunc AggregateDailyNutrients(entries []map[string]*float64) map[string]*float64 {\n\t_ = entries\n\treturn map[string]*float64{}\n}\n",
+      "internal/nutrientcheck/calc_test.go": "package nutrientcheck\n\nimport \"testing\"\n\nfunc ptr(v float64) *float64 { return &v }\n\nfunc TestAggregateDailyNutrientsBasic(t *testing.T) {\n\tentries := []map[string]*float64{\n\t\t{\"calories_kcal\": ptr(250.5), \"carbs_g\": ptr(30), \"fiber_g\": ptr(5)},\n\t\t{\"calories_kcal\": ptr(149.5), \"carbs_g\": ptr(10), \"fiber_g\": ptr(2)},\n\t}\n\tgot := AggregateDailyNutrients(entries)\n\tif got[\"calories_kcal\"] == nil || *got[\"calories_kcal\"] != 400 {\n\t\tt.Fatalf(\"calories_kcal = %v, want 400\", got[\"calories_kcal\"])\n\t}\n\tif got[\"carbs_g\"] == nil || *got[\"carbs_g\"] != 40 {\n\t\tt.Fatalf(\"carbs_g = %v, want 40\", got[\"carbs_g\"])\n\t}\n}\n"
+    },
+    "checks": [
+      {
+        "type": "go_hidden_tests",
+        "test_path": "internal/nutrientcheck/eval_hidden_test.go",
+        "test_content": "package nutrientcheck\n\nimport (\n\t\"math\"\n\t\"testing\"\n)\n\nfunc fptr(v float64) *float64 { return &v }\n\nfunc assertVal(t *testing.T, m map[string]*float64, key string, want float64) {\n\tt.Helper()\n\tgot, ok := m[key]\n\tif !ok || got == nil {\n\t\tt.Fatalf(\"%s = nil, want %v\", key, want)\n\t}\n\tif math.Abs(*got-want) > 1e-6 {\n\t\tt.Fatalf(\"%s = %v, want %v\", key, *got, want)\n\t}\n}\n\nfunc TestHiddenNullVsZeroAndNetCarbs(t *testing.T) {\n\t// 1. Empty day => all fields are non-nil 0.0\n\tempty := AggregateDailyNutrients(nil)\n\tfor _, field := range NutrientFields {\n\t\tassertVal(t, empty, field, 0.0)\n\t}\n\n\t// 2. Non-empty day with all-nil vitamin_k_mcg => stays nil (unknown, not 0)\n\t// 3. Derived net_carbs_g subtracts fiber_g, sugar_alcohol_g, allulose_g and floors at 0\n\tentries := []map[string]*float64{\n\t\t{\n\t\t\t\"calories_kcal\":   fptr(200),\n\t\t\t\"carbs_g\":         fptr(25),\n\t\t\t\"fiber_g\":         fptr(6),\n\t\t\t\"sugar_alcohol_g\": fptr(4),\n\t\t\t\"allulose_g\":      fptr(3),\n\t\t\t\"vitamin_k_mcg\":   nil,\n\t\t},\n\t\t{\n\t\t\t\"calories_kcal\":   fptr(100),\n\t\t\t\"carbs_g\":         fptr(5),\n\t\t\t\"fiber_g\":         fptr(4),\n\t\t\t\"sugar_alcohol_g\": fptr(3),\n\t\t\t\"vitamin_k_mcg\":   nil,\n\t\t},\n\t}\n\tgot := AggregateDailyNutrients(entries)\n\tassertVal(t, got, \"calories_kcal\", 300)\n\tassertVal(t, got, \"net_carbs_g\", 12) // (25-6-4-3)=12 + max(0, 5-4-3)=0\n\tif got[\"vitamin_k_mcg\"] != nil {\n\t\tt.Fatalf(\"vitamin_k_mcg = %v, want nil when all entries are unmeasured\", *got[\"vitamin_k_mcg\"])\n\t}\n\n\t// 4. Measured zero + nil => non-nil 0.0\n\tmixed := AggregateDailyNutrients([]map[string]*float64{\n\t\t{\"vitamin_k_mcg\": fptr(0)},\n\t\t{\"vitamin_k_mcg\": nil},\n\t})\n\tassertVal(t, mixed, \"vitamin_k_mcg\", 0.0)\n\n\t// 5. Explicit net_carbs_g on an entry takes precedence over derivation\n\texplicit := AggregateDailyNutrients([]map[string]*float64{\n\t\t{\"carbs_g\": fptr(20), \"fiber_g\": fptr(5), \"net_carbs_g\": fptr(13.333)},\n\t})\n\tassertVal(t, explicit, \"net_carbs_g\", 13.33)\n}\n"
+      }
+    ]
+  }
+]
