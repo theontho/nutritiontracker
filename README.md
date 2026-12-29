@@ -1,6 +1,6 @@
 # Nutrition Tracker
 
-A personal nutrition tracking API built with FastAPI and SQLite.
+A personal nutrition tracking API and CLI built with Go and SQLite.
 
 OpenAPI schema is served at `/openapi.json` on your own deployment.
 
@@ -114,7 +114,8 @@ user. USDA and Open Food Facts catalog foods remain shared.
 
 ## Stack
 
-- Python 3.12, FastAPI, SQLite (WAL mode)
+- Go 1.27, `net/http`, SQLite (WAL mode via `modernc.org/sqlite`, FTS5)
+- Single binary (`nutritiontracker`) providing `serve`, `import`, `db`, and the HTTP client CLI
 - Deploys as a systemd service on a small host, or via Kamal 2 to a container host
 - CI: Woodpecker (lint → secret-scan → test → deploy)
 
@@ -131,8 +132,8 @@ between them without a second config file.
 
 | | **systemd** | **Kamal** |
 | --- | --- | --- |
-| Runs | git checkout + virtualenv | container image |
-| Needs | Python 3.12+, systemd, git | Docker, a registry, a build host |
+| Runs | git checkout + compiled Go binary | container image |
+| Needs | Go 1.27+, systemd, git | Docker, a registry, a build host |
 | Suits | Raspberry Pi, small VPS, anything memory-constrained | multi-host or container-native setups |
 | Install | `bin/install-systemd` | `kamal deploy` |
 
@@ -192,9 +193,9 @@ bin/db-push data/nutrition.db       # replace the food catalog, keeping diary da
 `bin/db-push` is the safe way to ship a rebuilt catalog: a rebuilt database
 contains no diary, weight or recipe records, so the script backs up the live
 database, merges the personal tables into the incoming file with
-`scripts/migrate_personal_data.py`, refreshes every diary and recipe nutrient
-snapshot from the incoming catalog, verifies foreign keys, and only then swaps
-it in. This applies newly available nutrient detail to foods, supplements,
+`nutritiontracker db migrate-personal-data`, refreshes every diary and recipe
+nutrient snapshot with `nutritiontracker db recompute-snapshots`, verifies
+foreign keys, and only then swaps it in. This applies newly available nutrient detail to foods, supplements,
 medications, custom items, and public-database items without copying the food
 catalog into downstream viewers. Each snapshot stores a deterministic
 item-content version, so later pushes skip unchanged items and refresh only
@@ -205,7 +206,7 @@ After a direct correction to food rows outside a catalog push, refresh saved
 snapshots explicitly:
 
 ```bash
-python -m scripts.recompute_nutrient_snapshots --db data/nutrition.db
+nutritiontracker db recompute-snapshots --db data/nutrition.db
 ```
 
 ### Container hosts (Kamal)
@@ -229,8 +230,8 @@ pipeline needs these Woodpecker secrets alongside the existing
 ## Local development
 
 ```bash
-pip install -e ".[dev]"
-pytest tests/
+make build          # builds build/nutritiontracker
+make check          # go vet ./... && golangci-lint run ./... && go test -race ./...
 ```
 
 ## CLI
@@ -340,7 +341,7 @@ The app ships with no food data. Seed it from USDA and OpenFoodFacts.
 ### USDA FoodData Central
 
 Download **Survey (FNDDS)**, **SR Legacy** and/or **Foundation Foods** JSON from
-https://fdc.nal.usda.gov/download-datasets, copy to garageband, then:
+https://fdc.nal.usda.gov/download-datasets, copy to your deployment host, then:
 
 ```bash
 bin/import-usda $NT_DATA_DIR/FoodData_Central_survey_food_json_2021-2023.json
@@ -416,7 +417,7 @@ and could otherwise fill the entire candidate window before a reference food was
 even considered. A branded query still returns its exact match first.
 
 Registering a new source (CNF, Frida, ...) means adding an entry to
-`app/sources.py` and a normalizer in `app/providers/` — `foods.source` is a
+`internal/sources/sources.go` and a normalizer in `internal/provider/` — `foods.source` is a
 foreign key onto the registry, so no schema migration is needed.
 
 Attribution note: Open Food Facts data is licensed under the
@@ -431,8 +432,7 @@ from Public Health England, under the Open Government Licence v3.0. Download
 and import it:
 
 ```bash
-pip install -e ".[data-import]"    # needs openpyxl
-python -m scripts.import_cofid ~/Downloads/cofid_2021.xlsx
+nutritiontracker import cofid ~/Downloads/cofid_2021.xlsx --db data/nutrition.db
 ```
 
 CoFID distinguishes "not measured" (`N`) from "trace" (`Tr`), which map to `null`
@@ -447,7 +447,7 @@ Government Licence - Canada. Download and unpack
 then import the directory:
 
 ```bash
-python -m scripts.import_cnf ~/Downloads/cnf-fcen-csv
+nutritiontracker import cnf ~/Downloads/cnf-fcen-csv --db data/nutrition.db
 ```
 
 CNF stores one row per measurement, so a nutrient a food was never assayed for
@@ -462,7 +462,7 @@ Institute, under CC BY 4.0. Download `FCDB_<version>_Dataset.xlsx` from
 [the DTU dataset record](https://doi.org/10.11583/DTU.32312844):
 
 ```bash
-python -m scripts.import_frida ~/Downloads/FCDB_6.1_Dataset.xlsx
+nutritiontracker import frida ~/Downloads/FCDB_6.1_Dataset.xlsx --db data/nutrition.db
 ```
 
 Frida has the widest nutrient coverage of the non-USDA sources here, including
@@ -476,7 +476,7 @@ profiles.xlsx" from
 [the FSANZ database page](https://www.foodstandards.gov.au/science-data/food-nutrient-databases):
 
 ```bash
-python -m scripts.import_afcd ~/Downloads/afcd-release-3-nutrient-profiles.xlsx
+nutritiontracker import afcd ~/Downloads/afcd-release-3-nutrient-profiles.xlsx --db data/nutrition.db
 ```
 
 AFCD publishes energy in kilojoules (converted on import) and fatty acid totals
@@ -492,7 +492,7 @@ directory containing `cronometer.sqlite3` and a `raw/mobile/food_details/`
 store:
 
 ```bash
-python -m scripts.import_cronometer ~/path/to/cronometer-export
+nutritiontracker import cronometer ~/path/to/cronometer-export --db data/nutrition.db
 ```
 
 Provenance is preserved rather than flattened: Cronometer records the upstream
@@ -532,13 +532,23 @@ minerals, trace minerals, and vitamins A, C, D, E, K, and B-complex nutrients.
 USDA and Open Food Facts imports normalize each source's units to the API's
 per-100 g fields.
 
+To import Open Food Facts (JSONL, `.jsonl.gz`, or Parquet) directly into a local database:
+
+```bash
+nutritiontracker import off data/imports/openfoodfacts/food.parquet \
+  --country en:united-states \
+  --db data/nutrition.db
+```
+
 To rebuild a new database from the local USDA export and Open Food Facts dump:
 
 ```bash
-python -m scripts.rebuild_food_database data/nutrition-enriched.db \
-  data/imports/openfoodfacts/food.parquet \
-  --foundation-json=data/imports/usda/foundation/FoodData_Central_foundation_food_json_2026-04-30.json \
-  --foundation-csv-dir=data/imports/usda/foundation-csv/FoodData_Central_foundation_food_csv_2026-04-30 \
-  --sr-legacy-json=data/imports/usda/sr-legacy/FoodData_Central_sr_legacy_food_json_2018-04.json \
-  --fndds-json=data/imports/usda/survey/FoodData_Central_survey_food_json_2021-2023.json
+nutritiontracker db rebuild \
+  --output data/nutrition-enriched.db \
+  --off-parquet data/imports/openfoodfacts/food.parquet \
+  --off-country en:united-states \
+  --foundation data/imports/usda/foundation/FoodData_Central_foundation_food_json_2026-04-30.json \
+  --foundation-csv data/imports/usda/foundation-csv/FoodData_Central_foundation_food_csv_2026-04-30 \
+  --sr-legacy data/imports/usda/sr-legacy/FoodData_Central_sr_legacy_food_json_2018-04.json \
+  --fndds data/imports/usda/survey/FoodData_Central_survey_food_json_2021-2023.json
 ```

@@ -156,10 +156,10 @@ nt kitchen have eggs --agent --json
 nt kitchen inventory set spinach --status use_soon --agent --json
 
 "log this meal"
-nt diary add --date today --meal dinner --food "<food>" --amount <n> --unit "<unit>" --agent --json
+nutritiontracker --json diary add <food_id> <amount> <unit> --meal dinner --when "today 19:00"
 
 "how did I do today?"
-nt stats daily today --agent --json
+nutritiontracker --json stats daily today
 ```
 
 Hostfully examples:

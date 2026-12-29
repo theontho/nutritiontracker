@@ -5,7 +5,7 @@
 #   bin/deploy [--ref <git-ref>]
 #
 # The host runs a plain git checkout under systemd, so deploying is a fetch,
-# a dependency sync, an Alembic upgrade and a unit restart.
+# a Go binary build, and a unit restart (schema initializes on startup).
 
 source "$(dirname "${BASH_SOURCE[0]}")/_deploy-env"
 
@@ -26,8 +26,8 @@ cd '$NT_DEPLOY_DIR'
 git fetch --all --prune
 git checkout '$REF'
 git pull --ff-only
-.venv/bin/pip install -q -e . 2>&1 | tail -2 || true
-NT_DB_PATH='$NT_DEPLOY_DB' .venv/bin/alembic upgrade head
+mkdir -p '$NT_DEPLOY_DIR/build'
+go build -trimpath -ldflags='-s -w' -o '$NT_DEPLOY_DIR/build/nutritiontracker' ./cmd/nutritiontracker
 sudo systemctl restart '$NT_DEPLOY_SERVICE'
 sleep 3
 systemctl is-active '$NT_DEPLOY_SERVICE'"

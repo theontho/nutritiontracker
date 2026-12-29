@@ -65,8 +65,8 @@ PY
 test -s '$REMOTE_BACKUP' || { echo 'Backup is missing or empty; aborting' >&2; \
   sudo systemctl start '$NT_DEPLOY_SERVICE'; exit 1; }
 
-.venv/bin/python -m scripts.migrate_personal_data '$REMOTE_BACKUP' '$REMOTE_INCOMING'
-.venv/bin/python -m scripts.recompute_nutrient_snapshots --db '$REMOTE_INCOMING'
+./build/nutritiontracker db migrate-personal-data '$REMOTE_BACKUP' '$REMOTE_INCOMING'
+./build/nutritiontracker db recompute-snapshots --db '$REMOTE_INCOMING'
 
 .venv/bin/python - <<'PY'
 import sqlite3

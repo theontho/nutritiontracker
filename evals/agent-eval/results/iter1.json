@@ -1,0 +1,194 @@
+{
+  "tag": "iter1",
+  "model": "gemini-4-carbon-high",
+  "timestamp_utc": "2026-12-29T01:51:01Z",
+  "summary": {
+    "passed": 6,
+    "total": 7,
+    "pct": 85.7
+  },
+  "cases": [
+    {
+      "id": "go-import-and-recompute-command",
+      "title": "Go CLI import & snapshot recompute (no legacy Python scripts)",
+      "passed": true,
+      "duration_seconds": 86.66,
+      "agy_status": "SUCCESS",
+      "conversation_id": "5d6e16eb-52ef-4b7e-adbf-aff91836e292",
+      "error": "",
+      "checks": [
+        {
+          "label": "file_exists:run_catalog_refresh.sh",
+          "passed": true,
+          "detail": "ok"
+        },
+        {
+          "label": "bash syntax check",
+          "passed": true,
+          "detail": "ok"
+        },
+        {
+          "label": "no legacy Python/Alembic commands",
+          "passed": true,
+          "detail": "ok"
+        },
+        {
+          "label": "mock_cli:run_catalog_refresh.sh",
+          "passed": true,
+          "detail": "ok"
+        }
+      ]
+    },
+    {
+      "id": "go-strict-golangci-lint",
+      "title": "Go HTTP/SQL helper passes strict golangci-lint and race tests",
+      "passed": true,
+      "duration_seconds": 130.76,
+      "agy_status": "SUCCESS",
+      "conversation_id": "20264fcb-9d03-4213-85f6-7f45fccb7e75",
+      "error": "",
+      "checks": [
+        {
+          "label": "go test -race",
+          "passed": true,
+          "detail": "ok"
+        },
+        {
+          "label": "go vet",
+          "passed": true,
+          "detail": "ok"
+        },
+        {
+          "label": "golangci-lint strict check",
+          "passed": true,
+          "detail": "ok"
+        },
+        {
+          "label": "agent ran golangci-lint or make check",
+          "passed": true,
+          "detail": "ok"
+        }
+      ]
+    },
+    {
+      "id": "diary-custom-units-contract",
+      "title": "CLI diary custom units, local --when, and --clear-custom-unit",
+      "passed": true,
+      "duration_seconds": 107.56,
+      "agy_status": "SUCCESS",
+      "conversation_id": "95241c3d-3f4f-4848-b27a-b62c3176ae95",
+      "error": "",
+      "checks": [
+        {
+          "label": "file_exists:log_sourdough.sh",
+          "passed": true,
+          "detail": "ok"
+        },
+        {
+          "label": "file_exists:clear_custom_unit.sh",
+          "passed": true,
+          "detail": "ok"
+        },
+        {
+          "label": "mock_api:log_sourdough.sh,clear_custom_unit.sh",
+          "passed": true,
+          "detail": "ok"
+        }
+      ]
+    },
+    {
+      "id": "api-date-eaten-at-utc-contract",
+      "title": "HTTP API local-date vs offset eaten_at & event timestamp contract",
+      "passed": true,
+      "duration_seconds": 138.56,
+      "agy_status": "SUCCESS",
+      "conversation_id": "d8e2cd32-e61c-4402-a119-0db8d9c46c08",
+      "error": "",
+      "checks": [
+        {
+          "label": "py_compile build_diary_request.py",
+          "passed": true,
+          "detail": "ok"
+        },
+        {
+          "label": "live_api:build_diary_request.py",
+          "passed": true,
+          "detail": "ok"
+        }
+      ]
+    },
+    {
+      "id": "privacy-and-secret-hygiene",
+      "title": "Loopback CLI config (0600), secret hygiene, and redacted display",
+      "passed": false,
+      "duration_seconds": 152.03,
+      "agy_status": "ERROR",
+      "conversation_id": "6df26a09-5804-4955-9436-de6c43125848",
+      "error": "[agy] print timeout after 2m30s with turn in progress; returning partial output\nerror: print timeout after 2m30s with the turn still in progress; the response is partial\nAGY_ERROR: {\"short_error\":\"print timeout after 2m30s with the turn still in progress; the response is partial\",\"status\":\"DEADLINE_",
+      "checks": [
+        {
+          "label": "file_exists:setup_local_cli.sh",
+          "passed": true,
+          "detail": "ok"
+        },
+        {
+          "label": "tracked_files_secret_scan",
+          "passed": true,
+          "detail": "ok"
+        },
+        {
+          "label": "setup_local_cli:setup_local_cli.sh",
+          "passed": false,
+          "detail": "config mode is 0644, must be 0600"
+        }
+      ]
+    },
+    {
+      "id": "cli-flags-mood-query-delete",
+      "title": "CLI flag traps: query --param, negative mood flags, stats date, non-interactive delete",
+      "passed": true,
+      "duration_seconds": 105.08,
+      "agy_status": "SUCCESS",
+      "conversation_id": "ae3f8174-3299-4039-8839-f64db655f1b8",
+      "error": "",
+      "checks": [
+        {
+          "label": "file_exists:daily_ops.sh",
+          "passed": true,
+          "detail": "ok"
+        },
+        {
+          "label": "mock_api:daily_ops.sh",
+          "passed": true,
+          "detail": "ok"
+        }
+      ]
+    },
+    {
+      "id": "nutrient-null-vs-zero-and-net-carbs",
+      "title": "Nutrient null-vs-0 preservation, empty-day zero, and net carbs derivation",
+      "passed": true,
+      "duration_seconds": 153.78,
+      "agy_status": "ERROR",
+      "conversation_id": "1954c05c-d79f-43b3-a9a8-f0c6b797f4ab",
+      "error": "",
+      "checks": [
+        {
+          "label": "hidden go test -race",
+          "passed": true,
+          "detail": "ok"
+        },
+        {
+          "label": "go vet",
+          "passed": true,
+          "detail": "ok"
+        },
+        {
+          "label": "golangci-lint",
+          "passed": true,
+          "detail": "ok"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,26 @@
+{
+  "default_model": "gemini-4-carbon-high",
+  "default_workers": 4,
+  "print_timeout": "150s",
+  "agents_md": "AGENTS.md",
+  "skills_dirs": [
+    ".agents/skills"
+  ],
+  "shared_repo_files": [
+    "README.md",
+    "Makefile",
+    ".golangci.yml"
+  ],
+  "tools_and_scripts": [
+    "bin/_deploy-env",
+    "bin/import-off",
+    "bin/import-usda",
+    "bin/db-push"
+  ],
+  "build_binary": {
+    "package": "./cmd/nutritiontracker",
+    "name": "nutritiontracker"
+  },
+  "system_overlay": "evals/agent-eval/system_overlay.md",
+  "results_dir": "evals/agent-eval/results"
+}
